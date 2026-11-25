@@ -1,30 +1,136 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:app/src/app.dart';
+import 'package:app/src/game_connection.dart';
+import 'package:app/src/models.dart';
+import 'package:app/src/session_controller.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:app/main.dart';
+import 'fakes.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  late FakeSessionApi api;
+  late FakeGameConnection connection;
+  late SessionController controller;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  setUp(() {
+    api = FakeSessionApi();
+    connection = FakeGameConnection();
+    controller = SessionController(
+      api: api,
+      connectionFactory: (_) => connection,
+    );
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  tearDown(() async {
+    controller.dispose();
+    await connection.notifications.close();
+  });
+
+  testWidgets(
+    'lobby displays teams and refreshes players after roster changes',
+    (tester) async {
+      connection.teams = [
+        {'teamId': 'blue', 'name': 'Blue Team', 'color': '#1E66F5'},
+      ];
+      await tester.pumpWidget(TagApp(controller: controller));
+      await tester.tap(find.text('Create lobby'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Blue Team'));
+      expect(find.text('No players registered yet.'), findsOneWidget);
+      connection.markers = [
+        {
+          'markerId': 12,
+          'kind': 'player',
+          'playerId': 'p1',
+          'nickname': 'Alex',
+          'teamId': 'blue',
+        },
+      ];
+      connection.version++;
+      connection.notifications.add(LobbyEvent.changed);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Alex'));
+      expect(find.text('No players registered yet.'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('creator sees lobby code, connection status and can leave', (
+    tester,
+  ) async {
+    await tester.pumpWidget(TagApp(controller: controller));
+    await tester.tap(find.text('Create lobby'));
+    await tester.pumpAndSettle();
+    expect(find.text('TAG123'), findsOneWidget);
+    expect(find.text('Connected to lobby'), findsOneWidget);
+    expect(find.text('private-admin-token'), findsNothing);
+    await tester.ensureVisible(find.text('Leave lobby'));
+    await tester.tap(find.text('Leave lobby'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create lobby'), findsOneWidget);
+    expect(controller.access, isNull);
+  });
+
+  testWidgets('join validates empty code and displays pending identification', (
+    tester,
+  ) async {
+    await tester.pumpWidget(TagApp(controller: controller));
+    await tester.tap(find.text('Join by code'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join lobby'));
     await tester.pump();
+    expect(find.text('Enter a lobby code.'), findsOneWidget);
+    expect(api.joins, 0);
+    await tester.enterText(find.byType(TextFormField), ' TAG123 ');
+    await tester.tap(find.text('Join lobby'));
+    await tester.pumpAndSettle();
+    expect(find.text('Player identification pending'), findsOneWidget);
+    expect(connection.started, false);
+    expect(find.text('private-pending-token'), findsNothing);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('failed creation can be retried', (tester) async {
+    api.fail = true;
+    await tester.pumpWidget(TagApp(controller: controller));
+    await tester.tap(find.text('Create lobby'));
+    await tester.pumpAndSettle();
+    expect(find.text('Server unavailable. Try again.'), findsOneWidget);
+    api.fail = false;
+    await tester.tap(find.text('Create lobby'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your lobby'), findsOneWidget);
+  });
+
+  testWidgets('loading disables duplicate create requests', (tester) async {
+    api.pendingCreate = Completer<CreatedSession>();
+    await tester.pumpWidget(TagApp(controller: controller));
+    await tester.tap(find.text('Create lobby'));
+    await tester.pump();
+    expect(find.text('Creating your lobby…'), findsOneWidget);
+    await tester.tap(find.text('Create lobby'));
+    expect(api.creates, 1);
+    api.pendingCreate!.completeError(StateError('Failed'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('small screen and large text remain scrollable', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(TagApp(controller: controller));
+    await tester.ensureVisible(find.text('Join by code'));
+    await tester.tap(find.text('Join by code'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'TAG123');
+    await tester.ensureVisible(find.text('Join lobby'));
+    await tester.tap(find.text('Join lobby'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Leave lobby'));
+    expect(tester.takeException(), isNull);
   });
 }
