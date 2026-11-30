@@ -83,11 +83,18 @@ class SignalRGameConnection implements GameConnection {
   @override
   Future<void> command(String method, List<Object> arguments) async {
     try {
-      await _hub.invoke(method, args: arguments).timeout(const Duration(seconds: 15));
+      await _hub
+          .invoke(method, args: arguments)
+          .timeout(const Duration(seconds: 15));
     } catch (failure) {
-      final code = RegExp(r'\b[A-Z]+(?:_[A-Z]+)+\b').allMatches(failure.toString())
-          .map((match) => sessionErrorMessage(match.group(0))).whereType<String>().firstOrNull;
-      throw SessionFailure(code ?? 'Could not complete the lobby action. Check the roster before retrying.');
+      final code = RegExp(r'\b[A-Z]+(?:_[A-Z]+)+\b')
+          .allMatches(failure.toString())
+          .map((match) => sessionErrorMessage(match.group(0)))
+          .whereType<String>()
+          .firstOrNull;
+      throw SessionFailure(
+        code ?? 'Could not complete the lobby action. Check the roster before retrying.',
+      );
     }
   }
 

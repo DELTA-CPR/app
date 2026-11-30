@@ -71,53 +71,65 @@ void main() {
     );
   });
 
-  test('player sign-in replaces pending token and then opens the hub', () async {
-    await controller.join('TAG123');
-    await controller.linkDevice(' 12 ');
-    expect(api.linkToken, 'private-pending-token');
-    expect(api.linkedMarker, 12);
-    expect(controller.access?.role, SessionRole.player);
-    expect(controller.access?.player?.nickname, 'Alex');
-    expect(connectionTokens, ['upgraded-token']);
-    expect(controller.connectionStatus, LobbyConnectionStatus.connected);
-    await controller.linkDevice('13');
-    expect(api.links, 1);
-  });
+  test(
+    'player sign-in replaces pending token and then opens the hub',
+    () async {
+      await controller.join('TAG123');
+      await controller.linkDevice(' 12 ');
+      expect(api.linkToken, 'private-pending-token');
+      expect(api.linkedMarker, 12);
+      expect(controller.access?.role, SessionRole.player);
+      expect(controller.access?.player?.nickname, 'Alex');
+      expect(connectionTokens, ['upgraded-token']);
+      expect(controller.connectionStatus, LobbyConnectionStatus.connected);
+      await controller.linkDevice('13');
+      expect(api.links, 1);
+    },
+  );
 
-  test('host sign-in preserves admin role and reconnects with upgraded token', () async {
-    await controller.create();
-    await controller.linkDevice('12');
-    expect(api.linkToken, 'private-admin-token');
-    expect(controller.access?.isAdmin, true);
-    expect(controller.access?.player?.playerId, 'player-1');
-    expect(connectionTokens, ['private-admin-token', 'upgraded-token']);
-    expect(connection.stopped, true);
-  });
+  test(
+    'host sign-in preserves admin role and reconnects with upgraded token',
+    () async {
+      await controller.create();
+      await controller.linkDevice('12');
+      expect(api.linkToken, 'private-admin-token');
+      expect(controller.access?.isAdmin, true);
+      expect(controller.access?.player?.playerId, 'player-1');
+      expect(connectionTokens, ['private-admin-token', 'upgraded-token']);
+      expect(connection.stopped, true);
+    },
+  );
 
-  test('failed link keeps pending token and allows retry without rejoining', () async {
-    await controller.join('TAG123');
-    api.failLink = true;
-    await controller.linkDevice('12');
-    expect(controller.access?.role, SessionRole.pending);
-    expect(controller.actionError, contains('not registered'));
-    expect(connections, 0);
-    api.failLink = false;
-    await controller.linkDevice('12');
-    expect(controller.actionError, isNull);
-    expect(api.joins, 1);
-    expect(connections, 1);
-  });
+  test(
+    'failed link keeps pending token and allows retry without rejoining',
+    () async {
+      await controller.join('TAG123');
+      api.failLink = true;
+      await controller.linkDevice('12');
+      expect(controller.access?.role, SessionRole.pending);
+      expect(controller.actionError, contains('not registered'));
+      expect(connections, 0);
+      api.failLink = false;
+      await controller.linkDevice('12');
+      expect(controller.actionError, isNull);
+      expect(api.joins, 1);
+      expect(connections, 1);
+    },
+  );
 
-  test('wrong upgraded role is rejected and invalid marker never sends a request', () async {
-    await controller.join('TAG123');
-    await controller.linkDevice('-1');
-    expect(api.links, 0);
-    api.returnedRole = SessionRole.admin;
-    await controller.linkDevice('12');
-    expect(controller.access?.role, SessionRole.pending);
-    expect(controller.actionError, contains('unexpected'));
-    expect(connections, 0);
-  });
+  test(
+    'wrong upgraded role is rejected and invalid marker never sends a request',
+    () async {
+      await controller.join('TAG123');
+      await controller.linkDevice('-1');
+      expect(api.links, 0);
+      api.returnedRole = SessionRole.admin;
+      await controller.linkDevice('12');
+      expect(controller.access?.role, SessionRole.pending);
+      expect(controller.actionError, contains('unexpected'));
+      expect(connections, 0);
+    },
+  );
 
   test('leaving during sign-in ignores the late upgraded credential', () async {
     await controller.join('TAG123');
@@ -126,37 +138,56 @@ void main() {
     await controller.linkDevice('12');
     expect(api.links, 1);
     controller.leave();
-    api.pendingLink!.complete(const LinkedPlayer(success: true, playerId: 'p1',
-      nickname: 'Alex', teamId: 'blue', role: SessionRole.player, upgradedToken: 'late'));
+    api.pendingLink!.complete(
+      const LinkedPlayer(
+        success: true,
+        playerId: 'p1',
+        nickname: 'Alex',
+        teamId: 'blue',
+        role: SessionRole.player,
+        upgradedToken: 'late',
+      ),
+    );
     await linking;
     expect(controller.access, isNull);
     expect(connections, 0);
   });
 
-  test('failed player hub connection retries upgraded token without relinking', () async {
-    await controller.join('TAG123');
-    connection.failStart = true;
-    await controller.linkDevice('12');
-    expect(controller.access?.role, SessionRole.player);
-    expect(controller.error, isNotNull);
-    connection.failStart = false;
-    await controller.connect();
-    expect(api.links, 1);
-    expect(connectionTokens, ['upgraded-token', 'upgraded-token']);
-  });
+  test(
+    'failed player hub connection retries upgraded token without relinking',
+    () async {
+      await controller.join('TAG123');
+      connection.failStart = true;
+      await controller.linkDevice('12');
+      expect(controller.access?.role, SessionRole.player);
+      expect(controller.error, isNotNull);
+      connection.failStart = false;
+      await controller.connect();
+      expect(api.links, 1);
+      expect(connectionTokens, ['upgraded-token', 'upgraded-token']);
+    },
+  );
 
-  test('host registers one marker with trimmed nickname and refreshes roster', () async {
-    connection.teams = [{'teamId': 'blue', 'name': 'Blue Team', 'color': '#0000FF'}];
-    await controller.create();
-    expect(await controller.registerPlayer(' Alex ', 'blue', '12'), true);
-    expect(connection.commands.single, ('RegisterPlayer', [
-      {'nickname': 'Alex', 'teamId': 'blue', 'markerId': 12},
-    ]));
-    expect(controller.mapping?.markers.single.nickname, 'Alex');
-  });
+  test(
+    'host registers one marker with trimmed nickname and refreshes roster',
+    () async {
+      connection.teams = [
+        {'teamId': 'blue', 'name': 'Blue Team', 'color': '#0000FF'},
+      ];
+      await controller.create();
+      expect(await controller.registerPlayer(' Alex ', 'blue', '12'), true);
+      expect(connection.commands.single.$1, 'RegisterPlayer');
+      expect(connection.commands.single.$2, [
+        {'nickname': 'Alex', 'teamId': 'blue', 'markerId': 12},
+      ]);
+      expect(controller.mapping?.markers.single.nickname, 'Alex');
+    },
+  );
 
   test('registration errors preserve the lobby and retry succeeds', () async {
-    connection.teams = [{'teamId': 'blue', 'name': 'Blue Team', 'color': '#0000FF'}];
+    connection.teams = [
+      {'teamId': 'blue', 'name': 'Blue Team', 'color': '#0000FF'},
+    ];
     await controller.create();
     connection.failCommand = true;
     expect(await controller.registerPlayer('Alex', 'blue', '12'), false);
@@ -167,22 +198,34 @@ void main() {
     expect(controller.actionError, isNull);
   });
 
-  test('pending and linked players cannot register players or release devices', () async {
-    await controller.join('TAG123');
-    expect(await controller.registerPlayer('Alex', 'blue', '12'), false);
-    await controller.linkDevice('12');
-    expect(await controller.registerPlayer('Alex', 'blue', '12'), false);
-    expect(await controller.releaseDevice('someone'), false);
-    expect(connection.commands, isEmpty);
-  });
+  test(
+    'pending and linked players cannot register players or release devices',
+    () async {
+      await controller.join('TAG123');
+      expect(await controller.registerPlayer('Alex', 'blue', '12'), false);
+      await controller.linkDevice('12');
+      expect(await controller.registerPlayer('Alex', 'blue', '12'), false);
+      expect(await controller.releaseDevice('someone'), false);
+      expect(connection.commands, isEmpty);
+    },
+  );
 
-  test('host release uses UpdatePlayer without changing roster fields', () async {
-    await controller.create();
-    expect(await controller.releaseDevice('player-2'), true);
-    expect(connection.commands.single, ('UpdatePlayer', [{
-      'playerId': 'player-2', 'nickname': null, 'teamId': null, 'releaseDevice': true,
-    }]));
-  });
+  test(
+    'host release uses UpdatePlayer without changing roster fields',
+    () async {
+      await controller.create();
+      expect(await controller.releaseDevice('player-2'), true);
+      expect(connection.commands.single.$1, 'UpdatePlayer');
+      expect(connection.commands.single.$2, [
+        {
+          'playerId': 'player-2',
+          'nickname': null,
+          'teamId': null,
+          'releaseDevice': true,
+        },
+      ]);
+    },
+  );
 
   test(
     'lobby changes refresh server state and failed refresh can be retried',

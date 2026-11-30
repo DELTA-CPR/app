@@ -37,15 +37,17 @@ deployment needs CORS configured separately.
   `GetGameState`, and fetch `GetMappingTable` when absent or version differs.
   Subscribe before connecting; refresh after reconnect and lobby changes.
 - Connection failures can be retried without creating another lobby.
-- Pending joiners see a confirmation but cannot connect to SignalR. The spec
-  requires marker-based device linking to obtain player credentials; that step
-  is deliberately deferred.
+- Hosts register players with a nickname, team, and one manually entered marker ID.
+- Players enter that marker ID after joining. Device-link exchanges their pending
+  token for a player token, then connects to SignalR. Hosts can also sign in as players.
+- Hosts can release another player's device link so that player can sign in again.
 
 Tokens are kept in memory only, excluded from routes and displayed text, and
 cleared on leaving. Restarting the app returns to the welcome screen. Leaving
 is local; it does not delete the server lobby or implement an undocumented logout
-endpoint. No email/password authentication, QR scanning, marker entry, roster
-editing, match controls, computer vision, gameplay, or respawning is included.
+endpoint. A linked player who leaves may need the host to release their device
+link before signing in again. No email/password authentication, QR scanning,
+match controls, computer vision, gameplay, or respawning is included.
 
 JSON models follow the API's camelCase names, overriding the generic snake_case
 rule for this integration. An unlinked administrator may have a null `self` in

@@ -48,11 +48,22 @@ class FakeSessionApi implements SessionApi {
     links++;
     linkedMarker = markerId;
     linkToken = session.token;
-    if (failLink) throw const SessionFailure('That marker is not registered. Ask your host to register you first.');
-    return pendingLink?.future ?? LinkedPlayer(success: true, playerId: 'player-1',
-      nickname: 'Alex', teamId: 'blue',
-      role: returnedRole ?? (session.isAdmin ? SessionRole.admin : SessionRole.player),
-      upgradedToken: 'upgraded-token');
+    if (failLink) {
+      throw const SessionFailure(
+        'That marker is not registered. Ask your host to register you first.',
+      );
+    }
+    return pendingLink?.future ??
+        LinkedPlayer(
+          success: true,
+          playerId: 'player-1',
+          nickname: 'Alex',
+          teamId: 'blue',
+          role:
+              returnedRole ??
+              (session.isAdmin ? SessionRole.admin : SessionRole.player),
+          upgradedToken: 'upgraded-token',
+        );
   }
 
   @override
@@ -111,11 +122,19 @@ class FakeGameConnection implements GameConnection {
   @override
   Future<void> command(String method, List<Object> arguments) async {
     commands.add((method, arguments));
-    if (failCommand) throw const SessionFailure('That marker is already assigned. Choose another marker ID.');
+    if (failCommand) {
+      throw const SessionFailure(
+        'That marker is already assigned. Choose another marker ID.',
+      );
+    }
     await pendingCommand?.future;
     if (method == 'RegisterPlayer') {
       final request = arguments.single as Map<String, dynamic>;
-      markers.add({...request, 'kind': 'player', 'playerId': 'registered-player'});
+      markers.add({
+        ...request,
+        'kind': 'player',
+        'playerId': 'registered-player',
+      });
       version++;
     }
   }

@@ -151,8 +151,8 @@ class LobbyScreen extends StatelessWidget {
             description: access.isAdmin
                 ? 'Share this code with your group so they can join.'
                 : access.player == null
-                  ? 'Sign in with the player marker ID registered by your host.'
-                  : 'You are signed in. Your team roster updates automatically.',
+                ? 'Sign in with the player marker ID registered by your host.'
+                : 'You are signed in. Your team roster updates automatically.',
           ),
           _CodeCard(code: access.sessionCode, canCopy: access.isAdmin),
           const SizedBox(height: 20),
@@ -166,8 +166,12 @@ class LobbyScreen extends StatelessWidget {
             ),
           const SizedBox(height: 16),
           if (access.player case final player?)
-            _InfoCard(icon: Icons.person_outline, title: 'Signed in as ${player.nickname}',
-              description: 'Team: ${controller.mapping?.teams.where((team) => team.teamId == player.teamId).firstOrNull?.name ?? player.teamId}'),
+            _InfoCard(
+              icon: Icons.person_outline,
+              title: 'Signed in as ${player.nickname}',
+              description:
+                  'Team: ${controller.mapping?.teams.where((team) => team.teamId == player.teamId).firstOrNull?.name ?? player.teamId}',
+            ),
           _ErrorNotice(message: controller.error),
           _ErrorNotice(message: controller.actionError),
           if (access.canConnect && controller.error != null)
@@ -177,10 +181,13 @@ class LobbyScreen extends StatelessWidget {
               label: const Text('Retry connection'),
             ),
           if (access.isAdmin) PlayerRegistrationForm(controller: controller),
-          if (access.player == null && !access.isAdmin) PlayerSignInForm(controller: controller),
+          if (access.player == null && !access.isAdmin)
+            PlayerSignInForm(controller: controller),
           if (access.player == null && access.isAdmin)
-            ExpansionTile(title: const Text('Sign in as a player (optional)'),
-              children: [PlayerSignInForm(controller: controller)]),
+            ExpansionTile(
+              title: const Text('Sign in as a player (optional)'),
+              children: [PlayerSignInForm(controller: controller)],
+            ),
           if (access.canConnect) LobbyRoster(controller: controller),
           const SizedBox(height: 12),
           OutlinedButton(

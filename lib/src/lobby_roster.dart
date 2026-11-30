@@ -43,7 +43,11 @@ class LobbyRoster extends StatelessWidget {
 }
 
 class _TeamCard extends StatelessWidget {
-  const _TeamCard({required this.team, required this.players, required this.controller});
+  const _TeamCard({
+    required this.team,
+    required this.players,
+    required this.controller,
+  });
   final SessionController controller;
   final LobbyTeam team;
   final List<MarkerMapping> players;
@@ -64,7 +68,8 @@ class _TeamCard extends StatelessWidget {
               height: players.length > 3 ? 300 : players.length * 100,
               child: ListView.builder(
                 itemCount: players.length,
-                itemBuilder: (context, index) => _PlayerRow(player: players[index], controller: controller),
+                itemBuilder: (context, index) =>
+                    _PlayerRow(player: players[index], controller: controller),
               ),
             ),
         ],
@@ -79,27 +84,52 @@ class _PlayerRow extends StatelessWidget {
   final SessionController controller;
 
   Future<void> _release(BuildContext context) async {
-    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Release device link?'),
-      content: Text('${player.nickname ?? 'This player'} will be signed out of their current device and can sign in again.'),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Release device'))],
-    ));
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Release device link?'),
+        content: Text(
+          '${player.nickname ?? 'This player'} will be signed out of their current device and can sign in again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Release device'),
+          ),
+        ],
+      ),
+    );
     final id = player.playerId;
     if (confirmed != true || id == null || !context.mounted) return;
     final released = await controller.releaseDevice(id);
-    if (released && context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Device link released. The player can sign in again.')));
+    if (released && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Device link released. The player can sign in again.'),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(player.nickname ?? 'Player'),
-    subtitle: controller.access?.isAdmin == true ? Text('Marker ID: ${player.markerId}') : null,
-    trailing: controller.access?.isAdmin == true && player.playerId != controller.access?.player?.playerId
-      ? IconButton(tooltip: 'Release device for ${player.nickname ?? 'player'}',
-          onPressed: controller.canRegister ? () => _release(context) : null,
-          icon: const Icon(Icons.phonelink_erase)) : null,
+    subtitle: controller.access?.isAdmin == true
+        ? Text('Marker ID: ${player.markerId}')
+        : null,
+    trailing:
+        controller.access?.isAdmin == true &&
+            player.playerId != controller.access?.player?.playerId
+        ? IconButton(
+            tooltip: 'Release device for ${player.nickname ?? 'player'}',
+            onPressed: controller.canRegister ? () => _release(context) : null,
+            icon: const Icon(Icons.phonelink_erase),
+          )
+        : null,
   );
 }

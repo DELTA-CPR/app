@@ -25,28 +25,53 @@ class _PlayerSignInFormState extends State<PlayerSignInForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Card.outlined(child: Padding(
-    padding: const EdgeInsets.all(20), child: Form(key: _form,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Player sign-in', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 12),
-        const Text('Your host must register your nickname, team, and marker first. Enter that marker ID to sign in on this device.'),
-        const SizedBox(height: 20),
-        TextFormField(controller: _marker, enabled: !widget.controller.busy,
-          decoration: const InputDecoration(labelText: 'Player marker ID'),
-          keyboardType: TextInputType.number, validator: validateMarkerId,
-          textInputAction: TextInputAction.done, onFieldSubmitted: (_) => _submit()),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: widget.controller.busy ? null : _submit,
-          child: const Text('Sign in as player')),
-        if (widget.controller.busy) const Padding(padding: EdgeInsets.only(top: 12),
-          child: LinearProgressIndicator(semanticsLabel: 'Signing in')),
-      ]),
+  Widget build(BuildContext context) => Card.outlined(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Player sign-in',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Your host must register your nickname, team, and marker first. Enter that marker ID to sign in on this device.',
+            ),
+            const SizedBox(height: 20),
+            TextFormField(
+              controller: _marker,
+              enabled: !widget.controller.busy,
+              decoration: const InputDecoration(labelText: 'Player marker ID'),
+              keyboardType: TextInputType.number,
+              validator: validateMarkerId,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: widget.controller.busy ? null : _submit,
+              child: const Text('Sign in as player'),
+            ),
+            if (widget.controller.busy)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: LinearProgressIndicator(semanticsLabel: 'Signing in'),
+              ),
+          ],
+        ),
+      ),
     ),
-  ));
+  );
 
   @override
-  void dispose() { _marker.dispose(); super.dispose(); }
+  void dispose() {
+    _marker.dispose();
+    super.dispose();
+  }
 }
 
 /// Host-only registration using the backend's one-marker-per-player contract.
@@ -68,51 +93,116 @@ class _PlayerRegistrationFormState extends State<PlayerRegistrationForm> {
   String? _teamId;
 
   Future<void> _submit() async {
-    if (!widget.controller.canRegister || _form.currentState?.validate() != true) return;
+    if (!widget.controller.canRegister ||
+        _form.currentState?.validate() != true) {
+      return;
+    }
     final team = _teamId;
     if (team == null) return;
-    final registered = await widget.controller.registerPlayer(_nickname.text, team, _marker.text);
+    final registered = await widget.controller.registerPlayer(
+      _nickname.text,
+      team,
+      _marker.text,
+    );
     if (!mounted || !registered) return;
     _nickname.clear();
     _marker.clear();
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Player registered. They can now sign in with their marker ID.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Player registered. They can now sign in with their marker ID.',
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final teams = controller.mapping?.teams ?? [];
-    final selected = teams.any((team) => team.teamId == _teamId) ? _teamId : null;
-    return Card.outlined(child: Padding(padding: const EdgeInsets.all(20),
-      child: Form(key: _form, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Register a player', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 12),
-        const Text('Assign one marker ID to each player. Use a different ID for every player and spawn point.'),
-        const SizedBox(height: 20),
-        TextFormField(controller: _nickname, enabled: controller.canRegister,
-          decoration: const InputDecoration(labelText: 'Nickname'),
-          validator: validateNickname, textInputAction: TextInputAction.next),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<String>(key: ValueKey(selected), initialValue: selected,
-          isExpanded: true, decoration: const InputDecoration(labelText: 'Team'),
-          items: teams.map((team) => DropdownMenuItem(value: team.teamId, child: Text(team.name))).toList(),
-          onChanged: controller.canRegister ? (value) => setState(() => _teamId = value) : null,
-          validator: (value) => value == null ? 'Choose a team.' : null),
-        const SizedBox(height: 16),
-        TextFormField(controller: _marker, enabled: controller.canRegister,
-          decoration: const InputDecoration(labelText: 'Marker ID',
-            helperText: 'Use an ID from the server’s marker dictionary.'),
-          keyboardType: TextInputType.number, validator: validateMarkerId,
-          textInputAction: TextInputAction.done, onFieldSubmitted: (_) => _submit()),
-        const SizedBox(height: 16),
-        FilledButton.icon(onPressed: controller.canRegister ? _submit : null,
-          icon: const Icon(Icons.person_add_outlined), label: const Text('Register player')),
-        if (!controller.canRegister) const Padding(padding: EdgeInsets.only(top: 12),
-          child: Text('Registration is available when connected to a lobby that has not started.')),
-      ])),
-    ));
+    final selected = teams.any((team) => team.teamId == _teamId)
+        ? _teamId
+        : null;
+    return Card.outlined(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Register a player',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Assign one marker ID to each player. Use a different ID for every player and spawn point.',
+              ),
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: _nickname,
+                enabled: controller.canRegister,
+                decoration: const InputDecoration(labelText: 'Nickname'),
+                validator: validateNickname,
+                textInputAction: TextInputAction.next,
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                key: ValueKey(selected),
+                initialValue: selected,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Team'),
+                items: teams
+                    .map(
+                      (team) => DropdownMenuItem(
+                        value: team.teamId,
+                        child: Text(team.name),
+                      ),
+                    )
+                    .toList(),
+                onChanged: controller.canRegister
+                    ? (value) => setState(() => _teamId = value)
+                    : null,
+                validator: (value) => value == null ? 'Choose a team.' : null,
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _marker,
+                enabled: controller.canRegister,
+                decoration: const InputDecoration(
+                  labelText: 'Marker ID',
+                  helperText: 'Use an ID from the server’s marker dictionary.',
+                ),
+                keyboardType: TextInputType.number,
+                validator: validateMarkerId,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: controller.canRegister ? _submit : null,
+                icon: const Icon(Icons.person_add_outlined),
+                label: const Text('Register player'),
+              ),
+              if (!controller.canRegister)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text(
+                    'Registration is available when connected to a lobby that has not started.',
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
-  void dispose() { _nickname.dispose(); _marker.dispose(); super.dispose(); }
+  void dispose() {
+    _nickname.dispose();
+    _marker.dispose();
+    super.dispose();
+  }
 }

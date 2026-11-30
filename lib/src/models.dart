@@ -233,23 +233,34 @@ class SessionAccess {
 @JsonSerializable(createToJson: false, checked: true)
 class LinkedPlayer {
   /// Creates the response from a successful marker-ID sign-in.
-  const LinkedPlayer({required this.success, required this.playerId,
-    required this.nickname, required this.teamId, required this.role,
-    required this.upgradedToken});
+  const LinkedPlayer({
+    required this.success,
+    required this.playerId,
+    required this.nickname,
+    required this.teamId,
+    required this.role,
+    required this.upgradedToken,
+  });
 
   /// Parses the backend DeviceLinkResponse contract.
-  factory LinkedPlayer.fromJson(Map<String, dynamic> json) => _$LinkedPlayerFromJson(json);
+  factory LinkedPlayer.fromJson(Map<String, dynamic> json) =>
+      _$LinkedPlayerFromJson(json);
 
   /// Whether the backend accepted the device link.
   final bool success;
+
   /// Registered player ID associated with this device.
   final String playerId;
+
   /// Registered display name.
   final String nickname;
+
   /// Assigned team ID.
   final String teamId;
+
   /// Player role, or admin when the host links their own player.
   final SessionRole role;
+
   /// Replaces the pending or unlinked admin credential.
   final String upgradedToken;
 }
@@ -258,16 +269,21 @@ class LinkedPlayer {
 @JsonSerializable(createFactory: false)
 class PlayerRegistrationRequest {
   /// Creates the RegisterPlayer request without any camera input.
-  const PlayerRegistrationRequest({required this.nickname, required this.teamId,
-    required this.markerId});
+  const PlayerRegistrationRequest({
+    required this.nickname,
+    required this.teamId,
+    required this.markerId,
+  });
 
   /// Serializes the backend's camelCase argument shape.
   Map<String, dynamic> toJson() => _$PlayerRegistrationRequestToJson(this);
 
   /// Trimmed nickname, 1–32 characters.
   final String nickname;
+
   /// Existing team within the current lobby.
   final String teamId;
+
   /// Marker ID; the server validates its configured dictionary range.
   final int markerId;
 }

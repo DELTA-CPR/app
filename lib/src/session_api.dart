@@ -74,11 +74,21 @@ class HttpSessionApi implements SessionApi {
   );
 
   @override
-  Future<LinkedPlayer> linkDevice(SessionAccess session, int markerId) async => _decode(
-    await _post('/api/sessions/${Uri.encodeComponent(session.sessionId)}/device-link',
-      {'markerId': markerId}, session.token), LinkedPlayer.fromJson);
+  Future<LinkedPlayer> linkDevice(SessionAccess session, int markerId) async =>
+      _decode(
+        await _post(
+          '/api/sessions/${Uri.encodeComponent(session.sessionId)}/device-link',
+          {'markerId': markerId},
+          session.token,
+        ),
+        LinkedPlayer.fromJson,
+      );
 
-  Future<http.Response> _post(String path, [Map<String, dynamic>? body, String? token]) async {
+  Future<http.Response> _post(
+    String path, [
+    Map<String, dynamic>? body,
+    String? token,
+  ]) async {
     try {
       return await _client
           .post(
@@ -149,17 +159,23 @@ class HttpSessionApi implements SessionApi {
 
 /// Maps known backend codes to safe messages without displaying raw exceptions.
 String? sessionErrorMessage(String? code) => switch (code) {
-  'MARKER_NOT_REGISTERED' => 'That marker is not registered. Ask your host to register you first.',
-  'MARKER_IS_SPAWN_POINT' => 'That marker belongs to a spawn point. Enter your player marker ID.',
+  'MARKER_NOT_REGISTERED' =>
+    'That marker is not registered. Ask your host to register you first.',
+  'MARKER_IS_SPAWN_POINT' =>
+    'That marker belongs to a spawn point. Enter your player marker ID.',
   'PLAYER_ALREADY_LINKED' => 'This player is already signed in on a device. Ask your host to release the old device link.',
-  'MARKER_IN_USE' => 'That marker is already assigned. Choose another marker ID.',
+  'MARKER_IN_USE' =>
+    'That marker is already assigned. Choose another marker ID.',
   'NICKNAME_TAKEN' => 'That nickname is already used in this lobby.',
-  'TEAM_NOT_FOUND' => 'That team is no longer available. Refresh the lobby and try again.',
+  'TEAM_NOT_FOUND' =>
+    'That team is no longer available. Refresh the lobby and try again.',
   'PLAYER_NOT_FOUND' => 'That player is no longer in this lobby.',
-  'WRONG_PHASE' => 'Players can only be registered while the lobby is waiting to start.',
+  'WRONG_PHASE' =>
+    'Players can only be registered while the lobby is waiting to start.',
   'INVALID_ARGUMENT' => 'Check the nickname, team, and marker ID. The marker must be in the server’s configured dictionary.',
   'UNAUTHENTICATED' => 'Your session access has expired. Leave and join again.',
   'FORBIDDEN' => 'You do not have permission to do that in this lobby.',
-  'SESSION_MISMATCH' => 'This credential belongs to a different lobby. Leave and join again.',
+  'SESSION_MISMATCH' =>
+    'This credential belongs to a different lobby. Leave and join again.',
   _ => null,
 };

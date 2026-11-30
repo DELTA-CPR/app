@@ -47,8 +47,11 @@ class SessionController extends ChangeNotifier {
   String? actionError;
 
   /// Whether a host can change the roster in the current server phase.
-  bool get canRegister => access?.isAdmin == true && !busy &&
-      connectionStatus == LobbyConnectionStatus.connected && snapshot?.status == 'lobby';
+  bool get canRegister =>
+      access?.isAdmin == true &&
+      !busy &&
+      connectionStatus == LobbyConnectionStatus.connected &&
+      snapshot?.status == 'lobby';
 
   /// Current administrator connection and synchronization state.
   LobbyConnectionStatus connectionStatus = LobbyConnectionStatus.disconnected;
@@ -115,59 +118,95 @@ class SessionController extends ChangeNotifier {
     final session = access;
     if (session == null || session.player != null || busy || _disposed) return;
     actionError = validateMarkerId(markerText);
-    if (actionError != null) { _notify(); return; }
+    if (actionError != null) {
+      _notify();
+      return;
+    }
     var generation = _generation;
     var linked = false;
     busy = true;
     _notify();
     try {
-      final player = await _api.linkDevice(session, int.parse(markerText.trim()));
+      final player = await _api.linkDevice(
+        session,
+        int.parse(markerText.trim()),
+      );
       if (!_current(generation)) return;
       _validateLink(session, player);
       generation = ++_generation;
       _syncRevision++;
       await _disconnect();
       if (!_current(generation)) return;
-      access = SessionAccess(sessionId: session.sessionId, sessionCode: session.sessionCode,
-        token: player.upgradedToken, role: player.role, player: player,
-        joinQrPayload: session.joinQrPayload);
+      access = SessionAccess(
+        sessionId: session.sessionId,
+        sessionCode: session.sessionCode,
+        token: player.upgradedToken,
+        role: player.role,
+        player: player,
+        joinQrPayload: session.joinQrPayload,
+      );
       snapshot = null;
       mapping = null;
       linked = true;
     } catch (failure) {
       if (_current(generation)) actionError = _message(failure);
     } finally {
-      if (_current(generation)) { busy = false; _notify(); }
+      if (_current(generation)) {
+        busy = false;
+        _notify();
+      }
     }
     if (linked && _current(generation)) await connect();
   }
 
   void _validateLink(SessionAccess session, LinkedPlayer player) {
-    final expectedRole = session.isAdmin ? SessionRole.admin : SessionRole.player;
-    if (!player.success || player.role != expectedRole || player.upgradedToken.isEmpty || player.playerId.isEmpty) {
-      throw const SessionFailure('The server returned an unexpected player credential. Ask your host to release the device link before trying again.');
+    final expectedRole = session.isAdmin
+        ? SessionRole.admin
+        : SessionRole.player;
+    if (!player.success ||
+        player.role != expectedRole ||
+        player.upgradedToken.isEmpty ||
+        player.playerId.isEmpty) {
+      throw const SessionFailure(
+        'The server returned an unexpected player credential. Ask your host to release the device link before trying again.',
+      );
     }
   }
 
   /// Registers a player using one marker, then refreshes the shared roster.
-  Future<bool> registerPlayer(String nickname, String teamId, String markerText) async {
+  Future<bool> registerPlayer(
+    String nickname,
+    String teamId,
+    String markerText,
+  ) async {
     if (!canRegister) return false;
     actionError = validateNickname(nickname) ?? validateMarkerId(markerText);
     if (mapping?.teams.any((team) => team.teamId == teamId) != true) {
       actionError = 'Choose a team from the current lobby.';
     }
-    if (actionError != null) { _notify(); return false; }
-    final request = PlayerRegistrationRequest(nickname: nickname.trim(),
-      teamId: teamId, markerId: int.parse(markerText.trim()));
+    if (actionError != null) {
+      _notify();
+      return false;
+    }
+    final request = PlayerRegistrationRequest(
+      nickname: nickname.trim(),
+      teamId: teamId,
+      markerId: int.parse(markerText.trim()),
+    );
     return _lobbyCommand('RegisterPlayer', [request.toJson()]);
   }
 
   /// Allows a registered player to sign in again after losing their old device.
   Future<bool> releaseDevice(String playerId) async {
     if (!canRegister || playerId == access?.player?.playerId) return false;
-    return _lobbyCommand('UpdatePlayer', [{
-      'playerId': playerId, 'nickname': null, 'teamId': null, 'releaseDevice': true,
-    }]);
+    return _lobbyCommand('UpdatePlayer', [
+      {
+        'playerId': playerId,
+        'nickname': null,
+        'teamId': null,
+        'releaseDevice': true,
+      },
+    ]);
   }
 
   Future<bool> _lobbyCommand(String method, List<Object> arguments) async {
@@ -186,7 +225,10 @@ class SessionController extends ChangeNotifier {
       if (_current(generation)) actionError = _message(failure);
       return false;
     } finally {
-      if (_current(generation)) { busy = false; _notify(); }
+      if (_current(generation)) {
+        busy = false;
+        _notify();
+      }
     }
   }
 

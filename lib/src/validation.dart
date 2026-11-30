@@ -12,7 +12,9 @@ String? validateSessionCode(String? value) {
 String? validateMarkerId(String? value) {
   final text = value?.trim() ?? '';
   final marker = int.tryParse(text);
-  if (!RegExp(r'^\d+$').hasMatch(text) || marker == null || marker > 2147483647) {
+  if (!RegExp(r'^\d+$').hasMatch(text) ||
+      marker == null ||
+      marker > 2147483647) {
     return 'Enter a whole marker ID from 0 to 2147483647.';
   }
   return null;
@@ -21,5 +23,7 @@ String? validateMarkerId(String? value) {
 /// Matches the backend's trimmed nickname length constraint.
 String? validateNickname(String? value) {
   final name = value?.trim() ?? '';
-  return name.isEmpty || name.length > 32 ? 'Enter a nickname of 1 to 32 characters.' : null;
+  return name.isEmpty || name.length > 32
+      ? 'Enter a nickname of 1 to 32 characters.'
+      : null;
 }
