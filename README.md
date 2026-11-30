@@ -1,4 +1,4 @@
-﻿# Game of Tag — session frontend
+# Game of Tag — session frontend
 
 Flutter session creation and code-based joining, using the REST/SignalR contract
 in the sibling backend project (`../be/AGENTS/SignalR_API_Spec.md`).
@@ -72,3 +72,7 @@ flutter test
 Tests use injected fake services and HTTP clients. They cover bootstrap contracts,
 error messages, pending-role restrictions, reconnect synchronization, retry,
 credential cleanup, duplicate submission prevention, and large-text layouts.
+
+## Separate detector target
+
+The merged camera detector is preserved separately. Run flutter run -t lib/detector_main.dart to launch it. See DETECTOR.md for its setup and tests.
