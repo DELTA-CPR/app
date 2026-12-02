@@ -280,6 +280,12 @@ class LobbyScreen extends StatelessWidget {
               title: const Text('Sign in as a player (optional)'),
               children: [PlayerSignInForm(controller: controller)],
             ),
+          if (access.player != null && controller.snapshot?.status == 'running')
+            FilledButton.icon(
+              onPressed: () => context.go('/lobby/target'),
+              icon: const Icon(Icons.camera_alt),
+              label: const Text('Otevřít hru'),
+            ),
           if (access.canConnect) LobbyRoster(controller: controller),
           const SizedBox(height: 12),
           OutlinedButton(

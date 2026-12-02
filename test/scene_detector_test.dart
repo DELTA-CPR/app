@@ -36,6 +36,15 @@ void main() {
         expect(boxes[1].right, closeTo(1, 0.025));
         expect(boxes[1].bottom, closeTo(0.936, 0.025));
         expect(frame.markers, [23]);
+        expect(frame.markerBoxes[23], isNotNull);
+        expect(
+          frame.markerBoxes[23]!.center.dx,
+          closeTo(318 / scene.cols, 0.02),
+        );
+        expect(
+          frame.markerBoxes[23]!.center.dy,
+          closeTo(108 / scene.rows, 0.02),
+        );
         expect(frame.jpeg, isNotEmpty);
 
         final blank = detector.process(

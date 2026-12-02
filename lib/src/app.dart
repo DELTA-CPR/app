@@ -1,3 +1,5 @@
+import 'target_screen.dart';
+
 import 'package:app/src/game_connection.dart';
 import 'package:app/src/screens.dart';
 import 'package:app/src/session_api.dart';
@@ -48,12 +50,26 @@ class _TagAppState extends State<TagApp> {
         GoRoute(
           path: '/lobby',
           builder: (_, _) => LobbyScreen(controller: _controller),
+          routes: [
+            GoRoute(
+              path: 'target',
+              builder: (_, _) => TargetScreen(controller: _controller),
+            ),
+          ],
         ),
       ],
     );
   }
 
   String? _redirect(BuildContext context, GoRouterState state) {
+    if (state.uri.path == '/lobby/target') {
+      if (_controller.access == null) return '/';
+      if (_controller.access?.player == null ||
+          _controller.snapshot?.status != 'running') {
+        return '/lobby';
+      }
+      return null;
+    }
     if (_controller.access != null && state.uri.path != '/lobby') {
       return '/lobby';
     }

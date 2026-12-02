@@ -1,17 +1,32 @@
 import 'dart:typed_data';
+import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 import 'nanodet.dart';
 
 class FrameInput {
-  FrameInput(this.bytes, this.width, this.height, this.rotation);
+  FrameInput(
+    this.bytes,
+    this.width,
+    this.height,
+    this.rotation, {
+    this.bgra = false,
+  });
+  final bool bgra;
   final Uint8List bytes;
   final int width, height, rotation;
 }
 
 class SceneFrame {
-  SceneFrame(this.jpeg, this.people, this.markers);
+  SceneFrame(
+    this.jpeg,
+    this.people,
+    this.markers, {
+    this.markerBoxes = const {},
+  });
+  final Map<int, Rect> markerBoxes;
   final Uint8List jpeg;
   final List<Person> people;
   final List<int> markers;
@@ -49,17 +64,23 @@ class SceneDetector {
         input.height.isOdd ||
         input.width <= 0 ||
         input.height <= 0 ||
-        input.bytes.length != input.width * input.height * 3 ~/ 2) {
+        input.bytes.length !=
+            (input.bgra
+                ? input.width * input.height * 4
+                : input.width * input.height * 3 ~/ 2)) {
       throw FormatException('Invalid packed NV21 camera frame.');
     }
     final yuv = cv.Mat.zeros(
-      input.height * 3 ~/ 2,
+      input.bgra ? input.height : input.height * 3 ~/ 2,
       input.width,
-      cv.MatType.CV_8UC1,
+      input.bgra ? cv.MatType.CV_8UC4 : cv.MatType.CV_8UC1,
     );
     try {
       yuv.data.setAll(0, input.bytes);
-      final bgr = cv.cvtColor(yuv, cv.COLOR_YUV2BGR_NV21);
+      final bgr = cv.cvtColor(
+        yuv,
+        input.bgra ? cv.COLOR_BGRA2BGR : cv.COLOR_YUV2BGR_NV21,
+      );
       try {
         if (input.rotation == 0) return annotate(bgr);
         final upright = cv.rotate(bgr, switch (input.rotation) {
@@ -88,6 +109,24 @@ class SceneDetector {
     final (corners, ids, rejected) = _aruco.detectMarkers(bgr);
     try {
       final markers = ids.toList();
+      final markerBoxes = <int, Rect>{};
+      for (var i = 0; i < markers.length; i++) {
+        final points = corners[i];
+        final xs = <double>[];
+        final ys = <double>[];
+        for (var j = 0; j < points.length; j++) {
+          xs.add(points[j].x / bgr.cols);
+          ys.add(points[j].y / bgr.rows);
+        }
+        if (xs.isNotEmpty) {
+          markerBoxes[markers[i]] = Rect.fromLTRB(
+            xs.reduce(math.min),
+            ys.reduce(math.min),
+            xs.reduce(math.max),
+            ys.reduce(math.max),
+          );
+        }
+      }
       if (markers.isNotEmpty) {
         cv.arucoDrawDetectedMarkers(bgr, corners, ids, _markerColor);
       }
@@ -120,7 +159,7 @@ class SceneDetector {
       }
       final (ok, jpeg) = cv.imencode('.jpg', bgr);
       if (!ok) throw StateError('Could not display camera frame.');
-      return SceneFrame(jpeg, people, markers);
+      return SceneFrame(jpeg, people, markers, markerBoxes: markerBoxes);
     } finally {
       corners.dispose();
       ids.dispose();

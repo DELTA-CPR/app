@@ -36,7 +36,7 @@ class CameraSession implements DetectionSession {
     void Function(SceneFrame) onFrame,
     void Function(Object, StackTrace) onError,
   ) async {
-    if (!Platform.isAndroid) {
+    if (!Platform.isAndroid && !Platform.isIOS) {
       throw UnsupportedError('Open this prototype on Android.');
     }
     final cameras = await availableCameras();
@@ -49,7 +49,9 @@ class CameraSession implements DetectionSession {
       lens,
       ResolutionPreset.medium,
       enableAudio: false,
-      imageFormatGroup: ImageFormatGroup.yuv420,
+      imageFormatGroup: Platform.isIOS
+          ? ImageFormatGroup.bgra8888
+          : ImageFormatGroup.yuv420,
     );
     await camera.initialize();
     final DetectorWorker worker;
@@ -90,9 +92,14 @@ class CameraSession implements DetectionSession {
       _busy = true;
       try {
         // Use the display's actual rotation, including on naturally landscape devices.
-        final displayRotation = await _display.invokeMethod<int>(
-          'displayRotation',
-        );
+        final displayRotation = Platform.isIOS
+            ? switch (camera.value.deviceOrientation) {
+                DeviceOrientation.portraitUp => 0,
+                DeviceOrientation.landscapeLeft => 90,
+                DeviceOrientation.portraitDown => 180,
+                DeviceOrientation.landscapeRight => 270,
+              }
+            : await _display.invokeMethod<int>('displayRotation');
         if (_closed) return;
         if (displayRotation == null) {
           throw StateError('Missing display rotation.');
@@ -104,17 +111,20 @@ class CameraSession implements DetectionSession {
         );
         final result = await worker.process(
           FrameInput(
-            packNv21(image.width, image.height, [
-              for (final plane in image.planes)
-                (
-                  bytes: plane.bytes,
-                  rowStride: plane.bytesPerRow,
-                  pixelStride: plane.bytesPerPixel ?? 1,
-                ),
-            ]),
+            Platform.isIOS
+                ? _packBgra(image)
+                : packNv21(image.width, image.height, [
+                    for (final plane in image.planes)
+                      (
+                        bytes: plane.bytes,
+                        rowStride: plane.bytesPerRow,
+                        pixelStride: plane.bytesPerPixel ?? 1,
+                      ),
+                  ]),
             image.width,
             image.height,
             rotation,
+            bgra: Platform.isIOS,
           ),
         );
         if (!_closed) {
@@ -151,4 +161,23 @@ class CameraSession implements DetectionSession {
       );
     }
   }
+}
+
+Uint8List _packBgra(CameraImage image) {
+  final plane = image.planes.single;
+  final rowSize = image.width * 4;
+  if (plane.bytesPerRow < rowSize ||
+      plane.bytes.length < (image.height - 1) * plane.bytesPerRow + rowSize) {
+    throw const FormatException('Invalid BGRA camera frame');
+  }
+  final bytes = Uint8List(rowSize * image.height);
+  for (var row = 0; row < image.height; row++) {
+    bytes.setRange(
+      row * rowSize,
+      (row + 1) * rowSize,
+      plane.bytes,
+      row * plane.bytesPerRow,
+    );
+  }
+  return bytes;
 }
