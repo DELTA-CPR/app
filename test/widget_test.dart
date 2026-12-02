@@ -28,6 +28,40 @@ void main() {
     await connection.notifications.close();
   });
 
+  testWidgets('host closes the match and sees the highest scoring team', (
+    tester,
+  ) async {
+    connection.phase = 'running';
+    connection.scores = [
+      {'teamId': 'blue', 'eliminations': 1},
+      {'teamId': 'red', 'eliminations': 3},
+    ];
+    await controller.create();
+    await tester.pumpWidget(TagApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ukončit zápas'));
+    await tester.tap(find.text('Ukončit zápas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ukončit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Konec zápasu'), findsOneWidget);
+    expect(find.text('Vítězí red'), findsOneWidget);
+    expect(connection.commands.last.$1, 'EndGame');
+  });
+
+  test('standings retain equal scores and ignore malformed rows', () {
+    expect(
+      readStandings({
+        'teams': [
+          {'teamId': 'b', 'eliminations': 0},
+          null,
+          {'teamId': 'a', 'eliminations': 0},
+        ],
+      }),
+      [(teamId: 'a', points: 0), (teamId: 'b', points: 0)],
+    );
+  });
+
   testWidgets(
     'lobby displays teams and refreshes players after roster changes',
     (tester) async {
@@ -65,6 +99,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('TAG123'), findsOneWidget);
     expect(find.text('Connected to lobby'), findsOneWidget);
+    expect(find.text('Print lobby QR'), findsOneWidget);
+    expect(find.text('Start match'), findsOneWidget);
     expect(find.text('private-admin-token'), findsNothing);
     await tester.ensureVisible(find.text('Leave lobby'));
     await tester.tap(find.text('Leave lobby'));

@@ -1,3 +1,6 @@
+import 'code_cards.dart';
+
+import 'package:flutter/foundation.dart';
 import 'package:app/src/models.dart';
 import 'package:app/src/session_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -122,14 +125,27 @@ class _PlayerRow extends StatelessWidget {
     subtitle: controller.access?.isAdmin == true
         ? Text('Marker ID: ${player.markerId}')
         : null,
-    trailing:
-        controller.access?.isAdmin == true &&
-            player.playerId != controller.access?.player?.playerId
-        ? IconButton(
+    trailing: Wrap(
+      children: [
+        if (controller.access?.isAdmin == true && !kIsWeb)
+          IconButton(
+            tooltip: 'Print marker ${player.markerId}',
+            icon: const Icon(Icons.print_outlined),
+            onPressed: () => printCard(
+              context,
+              'ArUco ${player.markerId.toString().padLeft(2, '0')}',
+              marker: player.markerId,
+            ),
+          ),
+        if (controller.access?.isAdmin == true &&
+            player.playerId != controller.access?.player?.playerId &&
+            controller.snapshot?.status == 'lobby')
+          IconButton(
             tooltip: 'Release device for ${player.nickname ?? 'player'}',
             onPressed: controller.canRegister ? () => _release(context) : null,
             icon: const Icon(Icons.phonelink_erase),
-          )
-        : null,
+          ),
+      ],
+    ),
   );
 }

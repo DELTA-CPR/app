@@ -1,3 +1,7 @@
+import 'code_cards.dart';
+import 'models.dart';
+
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:app/src/session_controller.dart';
 import 'package:app/src/lobby_roster.dart';
 import 'package:app/src/player_forms.dart';
@@ -37,6 +41,11 @@ class WelcomeScreen extends StatelessWidget {
           onPressed: controller.busy ? null : () => context.go('/join'),
           icon: const Icon(Icons.login),
           label: const Text('Join by code'),
+        ),
+        TextButton.icon(
+          icon: const Icon(Icons.print_outlined),
+          label: const Text('Vytisknout sadu ArUco karet'),
+          onPressed: () => printReusableCards(context),
         ),
         if (controller.busy) const _Progress(label: 'Creating your lobby…'),
         const SizedBox(height: 28),
@@ -110,6 +119,20 @@ class _JoinScreenState extends State<JoinScreen> {
           onPressed: widget.controller.busy ? null : _submit,
           child: const Text('Join lobby'),
         ),
+        TextButton.icon(
+          icon: const Icon(Icons.qr_code_scanner),
+          label: const Text('Scan lobby QR'),
+          onPressed: widget.controller.busy
+              ? null
+              : () async {
+                  final code = await Navigator.of(context).push<String>(
+                    MaterialPageRoute(builder: (_) => const LobbyScanner()),
+                  );
+                  if (!mounted || code == null) return;
+                  _code.text = code;
+                  _submit();
+                },
+        ),
         if (widget.controller.busy)
           const _Progress(label: 'Joining the lobby…'),
       ],
@@ -137,9 +160,64 @@ class LobbyScreen extends StatelessWidget {
     builder: (context, _) {
       final access = controller.access;
       if (access == null) return const SizedBox.shrink();
+      final snapshot = controller.snapshot;
+      if (snapshot?.status == 'ended') {
+        return _Page(
+          title: 'Konec zápasu',
+          children: [
+            _Standings(
+              snapshot: snapshot!,
+              teams: controller.mapping?.teams ?? [],
+              finalScore: true,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: controller.leave,
+              child: const Text('Zpět na úvod'),
+            ),
+          ],
+        );
+      }
       return _Page(
         title: access.isAdmin ? 'Your lobby' : 'Lobby joined',
         children: [
+          if (snapshot?.status == 'running') ...[
+            _Standings(
+              snapshot: snapshot!,
+              teams: controller.mapping?.teams ?? [],
+            ),
+            if (access.isAdmin)
+              OutlinedButton(
+                onPressed: controller.canEndMatch
+                    ? () async {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('Ukončit zápas?'),
+                            content: const Text(
+                              'Tím uzavřeš skóre pro všechny týmy.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: const Text('Pokračovat ve hře'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: const Text('Ukončit'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed == true && context.mounted) {
+                          await controller.endMatch();
+                        }
+                      }
+                    : null,
+                child: const Text('Ukončit zápas'),
+              ),
+            const SizedBox(height: 16),
+          ],
           _Hero(
             icon: access.isAdmin
                 ? Icons.groups_outlined
@@ -154,7 +232,11 @@ class LobbyScreen extends StatelessWidget {
                 ? 'Sign in with the player marker ID registered by your host.'
                 : 'You are signed in. Your team roster updates automatically.',
           ),
-          _CodeCard(code: access.sessionCode, canCopy: access.isAdmin),
+          _CodeCard(
+            payload: access.joinQrPayload,
+            code: access.sessionCode,
+            canCopy: access.isAdmin,
+          ),
           const SizedBox(height: 20),
           if (access.canConnect)
             _AdminStatus(controller: controller)
@@ -180,7 +262,13 @@ class LobbyScreen extends StatelessWidget {
               icon: const Icon(Icons.refresh),
               label: const Text('Retry connection'),
             ),
-          if (access.isAdmin) PlayerRegistrationForm(controller: controller),
+          if (access.isAdmin && controller.snapshot?.status == 'lobby')
+            FilledButton(
+              onPressed: controller.canRegister ? controller.startMatch : null,
+              child: const Text('Start match'),
+            ),
+          if (access.isAdmin && controller.snapshot?.status == 'lobby')
+            PlayerRegistrationForm(controller: controller),
           if (access.player == null && !access.isAdmin)
             PlayerSignInForm(controller: controller),
           if (access.player == null && access.isAdmin)
@@ -225,17 +313,21 @@ class _AdminStatus extends StatelessWidget {
         title: label,
         description: controller.snapshot == null
             ? 'Waiting for the latest lobby state.'
-            : 'Session status: ${controller.snapshot!.status}. '
-                  'Gameplay is not available in this version.',
+            : 'Session status: ${controller.snapshot!.status}.',
       ),
     );
   }
 }
 
 class _CodeCard extends StatelessWidget {
-  const _CodeCard({required this.code, required this.canCopy});
+  const _CodeCard({
+    required this.payload,
+    required this.code,
+    required this.canCopy,
+  });
   final String code;
   final bool canCopy;
+  final String? payload;
 
   Future<void> _copy(BuildContext context) async {
     try {
@@ -269,6 +361,15 @@ class _CodeCard extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineMedium
                 ?.copyWith(fontWeight: FontWeight.bold),
           ),
+          if (payload case final data?) ...[
+            QrImageView(data: data, size: 172, backgroundColor: Colors.white),
+            TextButton.icon(
+              onPressed: () =>
+                  printCard(context, 'Lobby $code', lobbyPayload: data),
+              icon: const Icon(Icons.print),
+              label: const Text('Print lobby QR'),
+            ),
+          ],
           if (canCopy) ...[
             const SizedBox(height: 16),
             TextButton.icon(
@@ -410,4 +511,56 @@ class _Progress extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _Standings extends StatelessWidget {
+  const _Standings({
+    required this.snapshot,
+    required this.teams,
+    this.finalScore = false,
+  });
+  final GameSnapshot snapshot;
+  final List<LobbyTeam> teams;
+  final bool finalScore;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = snapshot.standings;
+    String name(String id) =>
+        teams.where((team) => team.teamId == id).firstOrNull?.name ?? id;
+    final tied = rows.length > 1 && rows.first.points == rows[1].points;
+    int rank = 0;
+    final tiles = <Widget>[];
+    for (final (index, row) in rows.indexed) {
+      if (index == 0 || rows[index - 1].points != row.points) rank = index + 1;
+      tiles.add(
+        ListTile(
+          leading: Text('$rank.'),
+          title: Text(name(row.teamId)),
+          trailing: Text('${row.points}'),
+        ),
+      );
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (finalScore && rows.isNotEmpty)
+              Text(
+                tied ? 'Remíza' : 'Vítězí ${name(rows.first.teamId)}',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+            Text(
+              'Pořadí týmů podle eliminací',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (rows.isEmpty) const Text('Skóre není dostupné.'),
+            ...tiles,
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -8,14 +8,14 @@ String? validateSessionCode(String? value) {
   return null;
 }
 
-/// Accepts the nonnegative Int32 marker range used by device-link.
+/// Accepts IDs from the printed DICT_4X4_50 dictionary.
 String? validateMarkerId(String? value) {
   final text = value?.trim() ?? '';
   final marker = int.tryParse(text);
   if (!RegExp(r'^\d+$').hasMatch(text) ||
       marker == null ||
-      marker > 2147483647) {
-    return 'Enter a whole marker ID from 0 to 2147483647.';
+      marker >= 50) {
+    return 'Enter a whole marker ID from 0 to 49.';
   }
   return null;
 }
@@ -26,4 +26,11 @@ String? validateNickname(String? value) {
   return name.isEmpty || name.length > 32
       ? 'Enter a nickname of 1 to 32 characters.'
       : null;
+}
+
+String? lobbyCodeFromQr(String? raw) {
+  final uri = Uri.tryParse(raw ?? '');
+  if (uri?.scheme != 'gameoftag' || uri?.host != 'join') return null;
+  final code = uri!.queryParameters['code'];
+  return validateSessionCode(code) == null ? code!.trim() : null;
 }

@@ -54,9 +54,13 @@ GameSnapshot _$GameSnapshotFromJson(Map<String, dynamic> json) =>
         ),
         serverTime: $checkedConvert('serverTime', (v) => v as String),
         self: $checkedConvert('self', (v) => v as Map<String, dynamic>?),
+        standings: $checkedConvert(
+          'score',
+          (v) => v == null ? const [] : readStandings(v),
+        ),
       );
       return val;
-    });
+    }, fieldKeyMap: const {'standings': 'score'});
 
 MappingTable _$MappingTableFromJson(Map<String, dynamic> json) =>
     $checkedCreate('MappingTable', json, ($checkedConvert) {

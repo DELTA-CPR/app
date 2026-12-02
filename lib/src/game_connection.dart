@@ -15,7 +15,7 @@ abstract interface class GameConnection {
   Future<void> start();
 
   /// Invokes a parameterless, JSON-returning hub read.
-  Future<Map<String, dynamic>> invoke(String method);
+  Future<Map<String, dynamic>> invoke(String method, [List<Object>? arguments]);
 
   /// Sends an explicit hub command; its result may be void or JSON.
   Future<void> command(String method, List<Object> arguments);
@@ -50,6 +50,10 @@ class SignalRGameConnection implements GameConnection {
       'GameConfigUpdated',
       'GameStarted',
       'GameEnded',
+      'ScoreUpdated',
+      'PlayerStateChanged',
+      'PlayerHit',
+      'PlayerRespawned',
     ]) {
       _hub.on(event, (_) => _emit(LobbyEvent.changed));
     }
@@ -73,9 +77,12 @@ class SignalRGameConnection implements GameConnection {
   }
 
   @override
-  Future<Map<String, dynamic>> invoke(String method) async {
+  Future<Map<String, dynamic>> invoke(
+    String method, [
+    List<Object>? arguments,
+  ]) async {
     final result = await _hub
-        .invoke(method)
+        .invoke(method, args: arguments)
         .timeout(const Duration(seconds: 15));
     return Map<String, dynamic>.from(result as Map);
   }

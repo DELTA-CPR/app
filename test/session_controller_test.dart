@@ -36,6 +36,24 @@ void main() {
     await connection.notifications.close();
   });
 
+  test('host starts match and linked player receives a confirmed virtual hit', () async {
+    await controller.create();
+    connection.markers = [{'markerId': 23, 'kind': 'player', 'playerId': 'opponent', 'nickname': 'Opponent', 'teamId': 'red'}];
+    connection.version++;
+    expect(await controller.startMatch(), isTrue);
+    expect(controller.snapshot?.status, 'running');
+    expect(controller.canFireAt(controller.mapping!.markers.single), isFalse);
+    await controller.linkDevice('12');
+    final target = controller.mapping!.markers.single;
+    expect(await controller.fireAt(target), 'Hit confirmed');
+    final shot = connection.commands.last.$2.single as Map;
+    expect(shot['sessionId'], controller.access!.sessionId);
+    expect(shot['targets'], [{'playerId': 'opponent', 'markerIds': [23]}]);
+    expect(shot['shotId'], isNotEmpty);
+    connection.acceptShot = false;
+    expect(await controller.fireAt(target), 'Shot rejected: RATE_LIMITED');
+  });
+
   test(
     'pending users never connect to SignalR, even on explicit retry',
     () async {

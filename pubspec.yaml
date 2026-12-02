@@ -41,6 +41,12 @@ dependencies:
   camera: ^0.12.2
   opencv_dart: ^2.3.3
   material_ui: ^1.11.1
+  printing: ^5.15.1
+  pdf: ^3.13.1
+  mobile_scanner: ^7.5.0
+  qr_flutter: ^4.1.0
+  uuid: ^4.6.0
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
@@ -69,6 +75,7 @@ flutter:
   assets:
     - assets/models/nanodet.onnx
     - assets/models/LICENSE
+    - assets/cards/aruco-4x4-50.pdf
 
 hooks:
   user_defines:

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:uuid/uuid.dart';
+
 import 'package:app/src/game_connection.dart';
 import 'package:app/src/models.dart';
 import 'package:app/src/session_api.dart';
@@ -194,6 +196,72 @@ class SessionController extends ChangeNotifier {
       markerId: int.parse(markerText.trim()),
     );
     return _lobbyCommand('RegisterPlayer', [request.toJson()]);
+  }
+
+  Future<bool> startMatch() async =>
+      canRegister && await _lobbyCommand('StartGame', []);
+
+  bool get canEndMatch =>
+      access?.isAdmin == true &&
+      !busy &&
+      connectionStatus == LobbyConnectionStatus.connected &&
+      snapshot?.status == 'running';
+
+  Future<bool> endMatch() async =>
+      canEndMatch && await _lobbyCommand('EndGame', []);
+
+  bool canFireAt(MarkerMapping target) =>
+      !busy &&
+      connectionStatus == LobbyConnectionStatus.connected &&
+      snapshot?.status == 'running' &&
+      access?.player != null &&
+      target.kind == MarkerKind.player &&
+      target.playerId != null &&
+      target.playerId != access!.player!.playerId &&
+      mapping?.markers.contains(target) == true;
+
+  Future<String?> fireAt(MarkerMapping target) async {
+    final connection = _connection;
+    if (connection == null || !canFireAt(target)) return null;
+    final generation = _generation;
+    final sessionId = access!.sessionId;
+    busy = true;
+    actionError = null;
+    _notify();
+    try {
+      final time = await connection.invoke('GetServerTime');
+      if (!_current(generation)) return null;
+      final timestamp = DateTime.parse(time['serverTime'] as String).toUtc();
+      final result = await connection.invoke('Fire', [
+        {
+          'sessionId': sessionId,
+          'shotId': const Uuid().v4(),
+          'timestamp': timestamp.toIso8601String(),
+          'targets': [
+            {
+              'playerId': target.playerId,
+              'markerIds': [target.markerId],
+            },
+          ],
+        },
+      ]);
+      if (!_current(generation)) return null;
+      if (result['accepted'] == true) return 'Hit confirmed';
+      final targets = result['targets'];
+      final first = targets is List ? targets.firstOrNull : null;
+      final reason =
+          result['shotRejectedReason'] ??
+          (first is Map ? first['reason'] : null);
+      return 'Shot rejected: ${reason ?? 'unknown reason'}';
+    } catch (failure) {
+      if (_current(generation)) actionError = _message(failure);
+      return null;
+    } finally {
+      if (_current(generation)) {
+        busy = false;
+        _notify();
+      }
+    }
   }
 
   /// Allows a registered player to sign in again after losing their old device.

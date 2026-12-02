@@ -57,6 +57,25 @@ class JoinedSession {
   final SessionRole role;
 }
 
+typedef TeamResult = ({String teamId, int points});
+
+List<TeamResult> readStandings(Object? score) {
+  final rows = score is Map ? score['teams'] : null;
+  final result = <TeamResult>[];
+  if (rows is List) {
+    for (final row in rows) {
+      if (row case {'teamId': final String id, 'eliminations': final int points}
+          when points >= 0) {
+        result.add((teamId: id, points: points));
+      }
+    }
+  }
+  return result..sort((a, b) {
+    final byScore = b.points.compareTo(a.points);
+    return byScore == 0 ? a.teamId.compareTo(b.teamId) : byScore;
+  });
+}
+
 /// Current state returned by GetGameState; an unlinked admin has no self.
 @JsonSerializable(createToJson: false, checked: true)
 class GameSnapshot {
@@ -69,6 +88,7 @@ class GameSnapshot {
     required this.players,
     required this.serverTime,
     this.self,
+    this.standings = const [],
   });
 
   /// Parses a GetGameState response.
@@ -77,6 +97,9 @@ class GameSnapshot {
 
   /// Session owning this snapshot.
   final String sessionId;
+
+  @JsonKey(name: 'score', fromJson: readStandings)
+  final List<TeamResult> standings;
 
   /// Server phase: lobby, running, or ended.
   final String status;

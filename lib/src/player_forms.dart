@@ -1,3 +1,5 @@
+import 'code_cards.dart';
+
 import 'package:app/src/session_controller.dart';
 import 'package:app/src/validation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,6 +54,11 @@ class _PlayerSignInFormState extends State<PlayerSignInForm> {
               onFieldSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 16),
+            ScanMarkerButton(
+              onRead: !widget.controller.busy
+                  ? (id) => _marker.text = id.toString()
+                  : null,
+            ),
             FilledButton(
               onPressed: widget.controller.busy ? null : _submit,
               child: const Text('Sign in as player'),
@@ -180,6 +187,11 @@ class _PlayerRegistrationFormState extends State<PlayerRegistrationForm> {
                 onFieldSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 16),
+              ScanMarkerButton(
+                onRead: controller.canRegister
+                    ? (id) => _marker.text = id.toString()
+                    : null,
+              ),
               FilledButton.icon(
                 onPressed: controller.canRegister ? _submit : null,
                 icon: const Icon(Icons.person_add_outlined),

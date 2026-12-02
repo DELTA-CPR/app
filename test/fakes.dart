@@ -26,7 +26,7 @@ class FakeSessionApi implements SessionApi {
         const CreatedSession(
           sessionId: 'session-1',
           sessionCode: 'TAG123',
-          joinQrPayload: 'join:TAG123',
+          joinQrPayload: 'gameoftag://join?code=TAG123',
           adminToken: 'private-admin-token',
         );
   }
@@ -82,6 +82,9 @@ class FakeGameConnection implements GameConnection {
   List<Map<String, dynamic>> markers = [];
   List<Map<String, dynamic>> teams = [];
   final commands = <(String, List<Object>)>[];
+  String phase = 'lobby';
+  List<Map<String, dynamic>> scores = [];
+  bool acceptShot = true;
   bool failCommand = false;
   Completer<void>? pendingCommand;
   Completer<Map<String, dynamic>>? pendingSnapshot;
@@ -96,14 +99,28 @@ class FakeGameConnection implements GameConnection {
   }
 
   @override
-  Future<Map<String, dynamic>> invoke(String method) async {
+  Future<Map<String, dynamic>> invoke(
+    String method, [
+    List<Object>? arguments,
+  ]) async {
     calls.add(method);
     if (failRead) throw StateError('Read failed');
+    if (method == 'GetServerTime') {
+      return {'serverTime': '2026-12-01T10:00:00Z'};
+    }
+    if (method == 'Fire') {
+      commands.add((method, arguments!));
+      return {
+        'accepted': acceptShot,
+        'shotRejectedReason': acceptShot ? null : 'RATE_LIMITED',
+      };
+    }
     if (method == 'GetGameState') {
       return pendingSnapshot?.future ??
           {
             'sessionId': sessionId,
-            'status': 'lobby',
+            'status': phase,
+            'score': {'teams': scores},
             'mappingVersion': version,
             'config': <String, dynamic>{},
             'players': <dynamic>[],
@@ -128,6 +145,8 @@ class FakeGameConnection implements GameConnection {
       );
     }
     await pendingCommand?.future;
+    if (method == 'EndGame') phase = 'ended';
+    if (method == 'StartGame') phase = 'running';
     if (method == 'RegisterPlayer') {
       final request = arguments.single as Map<String, dynamic>;
       markers.add({
