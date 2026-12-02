@@ -12,9 +12,7 @@ String? validateSessionCode(String? value) {
 String? validateMarkerId(String? value) {
   final text = value?.trim() ?? '';
   final marker = int.tryParse(text);
-  if (!RegExp(r'^\d+$').hasMatch(text) ||
-      marker == null ||
-      marker >= 50) {
+  if (!RegExp(r'^\d+$').hasMatch(text) || marker == null || marker >= 50) {
     return 'Enter a whole marker ID from 0 to 49.';
   }
   return null;

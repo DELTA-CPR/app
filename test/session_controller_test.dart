@@ -53,6 +53,7 @@ void main() {
       expect(await controller.startMatch(), isTrue);
       expect(controller.snapshot?.status, 'running');
       expect(controller.canFireAt(controller.mapping!.markers.single), isFalse);
+      connection.self = {'playerId': 'player-1', 'status': 'alive'};
       await controller.linkDevice('12');
       final target = controller.mapping!.markers.single;
       expect(await controller.fireAt(target), 'Hit confirmed');

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../detection/camera_session.dart';
 import '../detection/detection_controller.dart';
 import '../detection/player_tracker.dart';
+import 'player_status.dart';
 import 'session_controller.dart';
 
 class TargetScreen extends StatefulWidget {
@@ -21,13 +22,27 @@ class _TargetScreenState extends State<TargetScreen>
   final tracker = PlayerTracker();
   List<TrackedPlayer> players = [];
   DateTime? frameTime;
+  bool _homeScanning = false;
+  bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     camera = DetectionController(CameraSession.new)..addListener(update);
-    camera.start();
+    widget.controller.addListener(updatePlayerState);
+    updatePlayerState();
+  }
+
+  void updatePlayerState() {
+    if (!_foreground ||
+        _homeScanning ||
+        widget.controller.isRespawning ||
+        widget.controller.snapshot?.status != 'running') {
+      camera.stop();
+    } else {
+      camera.start();
+    }
   }
 
   void update() {
@@ -43,8 +58,9 @@ class _TargetScreenState extends State<TargetScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
-      camera.resume();
+      updatePlayerState();
     } else {
       camera.stop(suspend: true);
     }
@@ -53,6 +69,7 @@ class _TargetScreenState extends State<TargetScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.controller.removeListener(updatePlayerState);
     camera.removeListener(update);
     camera.dispose();
     super.dispose();
@@ -108,6 +125,23 @@ class _TargetScreenState extends State<TargetScreen>
                 const Text('Hra'),
               ],
             ),
+            if (widget.controller.isRespawning)
+              Flexible(
+                child: SingleChildScrollView(
+                  child: PlayerStatusCard(
+                    controller: widget.controller,
+                    beforeScan: () async {
+                      _homeScanning = true;
+                      await camera.stopAndWait();
+                    },
+                    onScanFinished: () {
+                      if (!mounted) return;
+                      _homeScanning = false;
+                      updatePlayerState();
+                    },
+                  ),
+                ),
+              ),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -140,7 +174,11 @@ class _TargetScreenState extends State<TargetScreen>
                 child: FilledButton(
                   onPressed:
                       camera.phase == DetectionPhase.live &&
-                          !widget.controller.busy
+                          !widget.controller.busy &&
+                          (widget.controller.selfState?.canShoot ?? false) &&
+                          widget.controller.snapshot?.status == 'running' &&
+                          widget.controller.connectionStatus ==
+                              LobbyConnectionStatus.connected
                       ? fire
                       : null,
                   child: const Text('Výstřel'),

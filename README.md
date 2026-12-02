@@ -48,6 +48,8 @@ is local; it does not delete the server lobby or implement an undocumented logou
 endpoint. A linked player who leaves may need the host to release their device
 link before signing in again.
 
+Hosts can register named, team-assigned homes in the lobby and print or remove their ArUco markers. Home IDs must be distinct from player marker IDs. Eliminated players can use **Scan home to respawn** in the lobby or gameplay screen to return immediately at their own team's home (or a neutral spawn).
+
 Starting a match applies the app's 10-second automatic respawn rule. The
 lobby shows the server-authoritative player state, counts down an elimination,
 and returns the player when the server reports the respawn. The server remains
@@ -98,3 +100,5 @@ credential cleanup, duplicate submission prevention, and large-text layouts.
 ## Separate detector target
 
 The merged camera detector is preserved separately. Run flutter run -t lib/detector_main.dart to launch it. See DETECTOR.md for its setup and tests.
+
+Home scans are confirmed by the server through `ConfirmSpawn`; the countdown remains visible, and shooting stays disabled until refreshed server state allows it. A scan that returns after automatic respawn is ignored. `respawnAt` is the automatic deadline, not a restriction on scanning.

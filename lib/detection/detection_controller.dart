@@ -90,6 +90,12 @@ class DetectionController extends ChangeNotifier {
     if (_wanted && phase == DetectionPhase.idle) start();
   }
 
+  /// Releases the camera before another camera UI takes ownership.
+  Future<void> stopAndWait() async {
+    stop();
+    await _pending;
+  }
+
   void _release() {
     _generation++;
     frame = null;

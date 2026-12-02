@@ -89,6 +89,8 @@ class FakeGameConnection implements GameConnection {
   String phase = 'lobby';
   List<Map<String, dynamic>> scores = [];
   bool acceptShot = true;
+  Map<String, dynamic> spawnResult = {'confirmed': true};
+  Completer<Map<String, dynamic>>? pendingSpawn;
   bool failCommand = false;
   Completer<void>? pendingCommand;
   Completer<Map<String, dynamic>>? pendingSnapshot;
@@ -112,6 +114,10 @@ class FakeGameConnection implements GameConnection {
     if (method == 'GetServerTime') {
       return {'serverTime': '2026-12-01T10:00:00Z'};
     }
+    if (method == 'ConfirmSpawn') {
+      commands.add((method, arguments!));
+      return pendingSpawn?.future ?? spawnResult;
+    }
     if (method == 'Fire') {
       commands.add((method, arguments!));
       return {
@@ -128,7 +134,7 @@ class FakeGameConnection implements GameConnection {
             'mappingVersion': version,
             'config': config,
             'players': players,
-            'self': self,
+            'self': self == null ? null : Map<String, dynamic>.of(self!),
             'serverTime': serverTime,
           };
     }
@@ -154,6 +160,18 @@ class FakeGameConnection implements GameConnection {
     }
     if (method == 'EndGame') phase = 'ended';
     if (method == 'StartGame') phase = 'running';
+    if (method == 'RegisterSpawnPoint') {
+      markers.add({
+        ...arguments.single as Map<String, dynamic>,
+        'kind': 'spawn',
+        'spawnPointId': 'home-1',
+      });
+      version++;
+    }
+    if (method == 'RemoveSpawnPoint') {
+      markers.removeWhere((m) => m['spawnPointId'] == arguments.single);
+      version++;
+    }
     if (method == 'RegisterPlayer') {
       final request = arguments.single as Map<String, dynamic>;
       markers.add({

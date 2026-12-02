@@ -82,7 +82,7 @@ class PlayerState {
   const PlayerState({
     required this.playerId,
     this.teamId,
-    this.status = 'alive',
+    this.status = 'unknown',
     this.hitAt,
     this.respawnAt,
     this.protectedUntil,
@@ -92,7 +92,7 @@ class PlayerState {
   factory PlayerState.fromJson(Map<String, dynamic> json) => PlayerState(
     playerId: json['playerId'] is String ? json['playerId'] as String : '',
     teamId: json['teamId'] is String ? json['teamId'] as String : null,
-    status: json['status'] is String ? json['status'] as String : 'alive',
+    status: json['status'] is String ? json['status'] as String : 'unknown',
     hitAt: _readTimestamp(json['hitAt']),
     respawnAt: _readTimestamp(json['respawnAt']),
     protectedUntil: _readTimestamp(json['protectedUntil']),
@@ -110,7 +110,7 @@ class PlayerState {
   /// Server time at which the accepted hit was processed.
   final DateTime? hitAt;
 
-  /// Timer-mode respawn deadline, or the earliest QR-mode spawn time.
+  /// Automatic respawn deadline; home scans may respawn immediately.
   final DateTime? respawnAt;
 
   /// End of the temporary protection after respawning.
@@ -120,7 +120,7 @@ class PlayerState {
   bool get isRespawning => status == 'respawning';
 
   /// Whether the server currently accepts this player's shots.
-  bool get canShoot => !isRespawning;
+  bool get canShoot => status == 'alive' || status == 'protected';
 
   /// Whether this player can currently be eliminated.
   bool get isTargetable => status == 'alive';

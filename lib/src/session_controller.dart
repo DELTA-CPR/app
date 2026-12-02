@@ -245,6 +245,111 @@ class SessionController extends ChangeNotifier {
     return _lobbyCommand('RegisterPlayer', [request.toJson()]);
   }
 
+  Future<bool> registerHome(
+    String name,
+    String teamId,
+    String markerText,
+  ) async {
+    if (!canRegister) return false;
+    actionError = validateMarkerId(markerText);
+    if (name.trim().isEmpty || name.trim().length > 64) {
+      actionError = 'Enter a home name of 1–64 characters.';
+    } else if (mapping?.teams.any((team) => team.teamId == teamId) != true) {
+      actionError = 'Choose a team from the current lobby.';
+    } else if (mapping?.markers.any(
+          (m) => m.markerId == int.tryParse(markerText.trim()),
+        ) ==
+        true) {
+      actionError =
+          'That marker is already assigned. Choose another marker ID.';
+    }
+    if (actionError != null) {
+      _notify();
+      return false;
+    }
+    return _lobbyCommand('RegisterSpawnPoint', [
+      {
+        'name': name.trim(),
+        'teamId': teamId,
+        'markerId': int.parse(markerText.trim()),
+      },
+    ]);
+  }
+
+  Future<bool> removeHome(String id) async =>
+      canRegister && await _lobbyCommand('RemoveSpawnPoint', [id]);
+
+  bool get canScanHome =>
+      !busy &&
+      access?.player != null &&
+      isRespawning &&
+      snapshot?.status == 'running' &&
+      connectionStatus == LobbyConnectionStatus.connected;
+
+  /// Captures the elimination being scanned, so a late camera result cannot
+  /// affect a later life (or a new session).
+  Object? beginHomeScan() => canScanHome
+      ? (
+          _generation,
+          selfState!.playerId,
+          selfState!.hitAt,
+          selfState!.respawnAt,
+        )
+      : null;
+
+  Future<bool> confirmHome(int markerId, Object scan) async {
+    if (scan != beginHomeScan()) return false;
+    if (snapshot?.config['respawnMode'] != 'qr' &&
+        respawnRemaining == Duration.zero) {
+      await refresh();
+      return false;
+    }
+    final connection = _connection;
+    if (connection == null) return false;
+    final generation = _generation;
+    busy = true;
+    actionError = null;
+    _notify();
+    try {
+      final result = await connection.invoke('ConfirmSpawn', [markerId]);
+      if (!_current(generation)) return false;
+      // Even a rejection can mean that the automatic timer won the race.
+      await _synchronize(generation);
+      if (!_current(generation)) return false;
+      if (connectionStatus != LobbyConnectionStatus.connected) {
+        actionError =
+            'Could not refresh your state. Reconnect before continuing.';
+        return false;
+      }
+      if (result['confirmed'] != true) {
+        actionError = switch (result['reason']) {
+          'NOT_A_SPAWN_MARKER' =>
+            'This is not a registered home marker. Scan your home and retry.',
+          'WRONG_TEAM_SPAWN' =>
+            'This home belongs to another team. Scan your own home.',
+          'SESSION_NOT_ACTIVE' => 'The match has ended.',
+          'RESPAWN_NOT_READY' =>
+            isRespawning
+                ? 'Respawn was not accepted. Scan your home and retry.'
+                : null,
+          _ => 'Respawn was not accepted. Try again.',
+        };
+        return false;
+      }
+      return true;
+    } catch (failure) {
+      if (_current(generation)) {
+        actionError = 'Could not confirm your home. Check your connection or rejoin if access expired, then retry.';
+      }
+      return false;
+    } finally {
+      if (_current(generation)) {
+        busy = false;
+        _notify();
+      }
+    }
+  }
+
   /// Starts the lobby after applying the automatic respawn delay.
   Future<bool> startMatch() async {
     if (!canRegister) return false;
@@ -278,7 +383,7 @@ class SessionController extends ChangeNotifier {
         connectionStatus == LobbyConnectionStatus.connected &&
         snapshot?.status == 'running' &&
         access?.player != null &&
-        (current?.canShoot ?? true) &&
+        (current?.canShoot ?? false) &&
         target.kind == MarkerKind.player &&
         target.playerId != null &&
         target.playerId != access!.player!.playerId &&

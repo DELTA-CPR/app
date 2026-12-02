@@ -81,8 +81,19 @@ Future<void> printCard(
 }
 
 class ScanMarkerButton extends StatefulWidget {
-  const ScanMarkerButton({super.key, required this.onRead});
+  const ScanMarkerButton({
+    super.key,
+    required this.onRead,
+    this.label = 'Scan ArUco marker',
+    this.onScanStarted,
+    this.beforeScan,
+    this.onScanFinished,
+  });
   final ValueChanged<int>? onRead;
+  final String label;
+  final VoidCallback? onScanStarted;
+  final Future<void> Function()? beforeScan;
+  final VoidCallback? onScanFinished;
 
   @override
   State<ScanMarkerButton> createState() => _ScanMarkerButtonState();
@@ -91,8 +102,11 @@ class ScanMarkerButton extends StatefulWidget {
 class _ScanMarkerButtonState extends State<ScanMarkerButton> {
   bool _busy = false;
   Future<void> _scan() async {
+    widget.onScanStarted?.call();
     setState(() => _busy = true);
     try {
+      await widget.beforeScan?.call();
+      if (!mounted) return;
       final photo = await ImagePicker().pickImage(
         source: ImageSource.camera,
         maxWidth: 1600,
@@ -123,6 +137,7 @@ class _ScanMarkerButtonState extends State<ScanMarkerButton> {
         );
       }
     } finally {
+      widget.onScanFinished?.call();
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -139,7 +154,7 @@ class _ScanMarkerButtonState extends State<ScanMarkerButton> {
     return TextButton.icon(
       onPressed: _busy || widget.onRead == null ? null : _scan,
       icon: const Icon(Icons.camera_alt_outlined),
-      label: Text(_busy ? 'Reading marker…' : 'Scan ArUco marker'),
+      label: Text(_busy ? 'Reading marker…' : widget.label),
     );
   }
 }
