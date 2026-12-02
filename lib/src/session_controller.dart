@@ -29,6 +29,10 @@ class SessionController extends ChangeNotifier {
   int _generation = 0;
   int _syncRevision = 0;
   bool _disposed = false;
+  DateTime? _snapshotReceivedAt;
+
+  /// Respawn delay applied when the host starts a match.
+  static const int respawnSeconds = 10;
 
   /// Current ephemeral session credential, or null before joining.
   SessionAccess? access;
@@ -38,6 +42,48 @@ class SessionController extends ChangeNotifier {
 
   /// Highest successfully synchronized mapping revision.
   MappingTable? mapping;
+
+  /// The caller's own authoritative player state, when linked.
+  PlayerState? get selfState => snapshot?.selfState;
+
+  /// Whether the server is currently waiting to respawn this player.
+  bool get isRespawning => selfState?.isRespawning ?? false;
+
+  /// Remaining time until the server can respawn this player.
+  Duration? get respawnRemaining {
+    final state = selfState;
+    final current = snapshot;
+    final deadline = state?.respawnAt;
+    final received = _snapshotReceivedAt;
+    if (current == null ||
+        state == null ||
+        !state.isRespawning ||
+        deadline == null ||
+        received == null) {
+      return null;
+    }
+    final serverTime = DateTime.tryParse(current.serverTime)?.toUtc();
+    if (serverTime == null) return null;
+    final elapsed = DateTime.now().toUtc().difference(received);
+    final remaining = deadline.difference(serverTime.add(elapsed));
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  /// Whole seconds shown in the respawn countdown.
+  int? get respawnSecondsRemaining {
+    final remaining = respawnRemaining;
+    return remaining == null
+        ? null
+        : (remaining.inMilliseconds / Duration.millisecondsPerSecond).ceil();
+  }
+
+  /// Shared state for one player visible in the current snapshot.
+  PlayerState? playerState(String? playerId) {
+    if (playerId == null) return null;
+    return snapshot?.playerStates
+        .where((state) => state.playerId == playerId)
+        .firstOrNull;
+  }
 
   /// Prevents duplicate bootstrap or manual connection attempts.
   bool busy = false;
@@ -148,6 +194,7 @@ class SessionController extends ChangeNotifier {
         joinQrPayload: session.joinQrPayload,
       );
       snapshot = null;
+      _snapshotReceivedAt = null;
       mapping = null;
       linked = true;
     } catch (failure) {
@@ -198,8 +245,22 @@ class SessionController extends ChangeNotifier {
     return _lobbyCommand('RegisterPlayer', [request.toJson()]);
   }
 
-  Future<bool> startMatch() async =>
-      canRegister && await _lobbyCommand('StartGame', []);
+  /// Starts the lobby after applying the automatic respawn delay.
+  Future<bool> startMatch() async {
+    if (!canRegister) return false;
+    final config = snapshot?.config;
+    final mode = config?['respawnMode'];
+    if (config != null &&
+        config.isNotEmpty &&
+        (config['respawnSeconds'] != respawnSeconds ||
+            (mode != null && mode != 'timer'))) {
+      final updated = Map<String, dynamic>.of(config)
+        ..['respawnSeconds'] = respawnSeconds;
+      if (mode != null) updated['respawnMode'] = 'timer';
+      if (!await _lobbyCommand('UpdateGameConfig', [updated])) return false;
+    }
+    return _lobbyCommand('StartGame', []);
+  }
 
   bool get canEndMatch =>
       access?.isAdmin == true &&
@@ -210,15 +271,20 @@ class SessionController extends ChangeNotifier {
   Future<bool> endMatch() async =>
       canEndMatch && await _lobbyCommand('EndGame', []);
 
-  bool canFireAt(MarkerMapping target) =>
-      !busy &&
-      connectionStatus == LobbyConnectionStatus.connected &&
-      snapshot?.status == 'running' &&
-      access?.player != null &&
-      target.kind == MarkerKind.player &&
-      target.playerId != null &&
-      target.playerId != access!.player!.playerId &&
-      mapping?.markers.contains(target) == true;
+  bool canFireAt(MarkerMapping target) {
+    final current = selfState;
+    final targetState = playerState(target.playerId);
+    return !busy &&
+        connectionStatus == LobbyConnectionStatus.connected &&
+        snapshot?.status == 'running' &&
+        access?.player != null &&
+        (current?.canShoot ?? true) &&
+        target.kind == MarkerKind.player &&
+        target.playerId != null &&
+        target.playerId != access!.player!.playerId &&
+        (targetState?.isTargetable ?? true) &&
+        mapping?.markers.contains(target) == true;
+  }
 
   Future<String?> fireAt(MarkerMapping target) async {
     final connection = _connection;
@@ -354,6 +420,12 @@ class SessionController extends ChangeNotifier {
     _notify();
   }
 
+  /// Refreshes the authoritative state without reconnecting.
+  Future<void> refresh() async {
+    if (_disposed || busy || access?.canConnect != true) return;
+    await _synchronize(_generation);
+  }
+
   Future<void> _synchronize(int generation) async {
     final connection = _connection;
     if (connection == null || !_current(generation)) return;
@@ -379,6 +451,7 @@ class SessionController extends ChangeNotifier {
       }
       if (!_current(generation) || revision != _syncRevision) return;
       snapshot = state;
+      _snapshotReceivedAt = DateTime.now().toUtc();
       if (mapping == null || table.version >= mapping!.version) mapping = table;
       connectionStatus = LobbyConnectionStatus.connected;
       error = null;
@@ -397,6 +470,7 @@ class SessionController extends ChangeNotifier {
     access = null;
     snapshot = null;
     mapping = null;
+    _snapshotReceivedAt = null;
     error = null;
     actionError = null;
     busy = false;

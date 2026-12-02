@@ -76,6 +76,59 @@ List<TeamResult> readStandings(Object? score) {
   });
 }
 
+/// Authoritative live state of one player in a running match.
+class PlayerState {
+  /// Creates a parsed player state from a GetGameState entry.
+  const PlayerState({
+    required this.playerId,
+    this.teamId,
+    this.status = 'alive',
+    this.hitAt,
+    this.respawnAt,
+    this.protectedUntil,
+  });
+
+  /// Parses the server's player-state entry without trusting its shape.
+  factory PlayerState.fromJson(Map<String, dynamic> json) => PlayerState(
+    playerId: json['playerId'] is String ? json['playerId'] as String : '',
+    teamId: json['teamId'] is String ? json['teamId'] as String : null,
+    status: json['status'] is String ? json['status'] as String : 'alive',
+    hitAt: _readTimestamp(json['hitAt']),
+    respawnAt: _readTimestamp(json['respawnAt']),
+    protectedUntil: _readTimestamp(json['protectedUntil']),
+  );
+
+  /// Player identity shared by the snapshot and marker mapping.
+  final String playerId;
+
+  /// Team owning the player, when the server exposes it.
+  final String? teamId;
+
+  /// Server status: alive, respawning, or protected.
+  final String status;
+
+  /// Server time at which the accepted hit was processed.
+  final DateTime? hitAt;
+
+  /// Timer-mode respawn deadline, or the earliest QR-mode spawn time.
+  final DateTime? respawnAt;
+
+  /// End of the temporary protection after respawning.
+  final DateTime? protectedUntil;
+
+  /// Whether the player is waiting for the server to respawn them.
+  bool get isRespawning => status == 'respawning';
+
+  /// Whether the server currently accepts this player's shots.
+  bool get canShoot => !isRespawning;
+
+  /// Whether this player can currently be eliminated.
+  bool get isTargetable => status == 'alive';
+}
+
+DateTime? _readTimestamp(Object? value) =>
+    value is String ? DateTime.tryParse(value)?.toUtc() : null;
+
 /// Current state returned by GetGameState; an unlinked admin has no self.
 @JsonSerializable(createToJson: false, checked: true)
 class GameSnapshot {
@@ -107,7 +160,7 @@ class GameSnapshot {
   /// Mapping version required by this snapshot.
   final int mappingVersion;
 
-  /// Server configuration, retained without editing in this phase.
+  /// Server configuration used for match rules and respawn timing.
   final Map<String, dynamic> config;
 
   /// Player states visible under the session's visibility policy.
@@ -118,6 +171,20 @@ class GameSnapshot {
 
   /// Null until the administrator is also linked to a player.
   final Map<String, dynamic>? self;
+
+  /// The caller's own parsed player state, or null for an unlinked admin.
+  PlayerState? get selfState {
+    final value = self;
+    if (value == null) return null;
+    final state = PlayerState.fromJson(value);
+    return state.playerId.isEmpty ? null : state;
+  }
+
+  /// Parsed player states; rows without a player ID are ignored.
+  List<PlayerState> get playerStates => players
+      .map(PlayerState.fromJson)
+      .where((player) => player.playerId.isNotEmpty)
+      .toList();
 }
 
 /// Versioned lookup retained for initial reads and reconnect recovery.

@@ -119,33 +119,41 @@ class _PlayerRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(player.nickname ?? 'Player'),
-    subtitle: controller.access?.isAdmin == true
-        ? Text('Marker ID: ${player.markerId}')
-        : null,
-    trailing: Wrap(
-      children: [
-        if (controller.access?.isAdmin == true && !kIsWeb)
-          IconButton(
-            tooltip: 'Print marker ${player.markerId}',
-            icon: const Icon(Icons.print_outlined),
-            onPressed: () => printCard(
-              context,
-              'ArUco ${player.markerId.toString().padLeft(2, '0')}',
-              marker: player.markerId,
+  Widget build(BuildContext context) {
+    final state = controller.playerState(player.playerId);
+    final details = <String>[
+      if (controller.access?.isAdmin == true) 'Marker ID: ${player.markerId}',
+      if (state?.status == 'respawning') 'Respawning',
+      if (state?.status == 'protected') 'Protected',
+    ];
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(player.nickname ?? 'Player'),
+      subtitle: details.isEmpty ? null : Text(details.join(' · ')),
+      trailing: Wrap(
+        children: [
+          if (controller.access?.isAdmin == true && !kIsWeb)
+            IconButton(
+              tooltip: 'Print marker ${player.markerId}',
+              icon: const Icon(Icons.print_outlined),
+              onPressed: () => printCard(
+                context,
+                'ArUco ${player.markerId.toString().padLeft(2, '0')}',
+                marker: player.markerId,
+              ),
             ),
-          ),
-        if (controller.access?.isAdmin == true &&
-            player.playerId != controller.access?.player?.playerId &&
-            controller.snapshot?.status == 'lobby')
-          IconButton(
-            tooltip: 'Release device for ${player.nickname ?? 'player'}',
-            onPressed: controller.canRegister ? () => _release(context) : null,
-            icon: const Icon(Icons.phonelink_erase),
-          ),
-      ],
-    ),
-  );
+          if (controller.access?.isAdmin == true &&
+              player.playerId != controller.access?.player?.playerId &&
+              controller.snapshot?.status == 'lobby')
+            IconButton(
+              tooltip: 'Release device for ${player.nickname ?? 'player'}',
+              onPressed: controller.canRegister
+                  ? () => _release(context)
+                  : null,
+              icon: const Icon(Icons.phonelink_erase),
+            ),
+        ],
+      ),
+    );
+  }
 }

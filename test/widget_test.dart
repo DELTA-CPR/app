@@ -151,6 +151,41 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('linked player sees the automatic respawn countdown', (
+    tester,
+  ) async {
+    connection.phase = 'running';
+    connection.markers = [
+      {
+        'markerId': 12,
+        'kind': 'player',
+        'playerId': 'player-1',
+        'nickname': 'Alex',
+        'teamId': 'blue',
+      },
+    ];
+    await controller.join('TAG123');
+    await controller.linkDevice('12');
+    final now = DateTime.now().toUtc();
+    connection.serverTime = now.toIso8601String();
+    connection.self = {
+      'playerId': 'player-1',
+      'status': 'respawning',
+      'respawnAt': now.add(const Duration(seconds: 10)).toIso8601String(),
+    };
+    await controller.refresh();
+    await tester.pumpWidget(TagApp(controller: controller));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Respawning automatically'), findsOneWidget);
+    expect(find.textContaining('Back in'), findsOneWidget);
+
+    connection.self = {'playerId': 'player-1', 'status': 'alive'};
+    await controller.refresh();
+    await tester.pump();
+    expect(find.text('You are alive'), findsOneWidget);
+  });
+
   testWidgets('small screen and large text remain scrollable', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;

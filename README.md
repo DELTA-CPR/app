@@ -46,8 +46,13 @@ Tokens are kept in memory only, excluded from routes and displayed text, and
 cleared on leaving. Restarting the app returns to the welcome screen. Leaving
 is local; it does not delete the server lobby or implement an undocumented logout
 endpoint. A linked player who leaves may need the host to release their device
-link before signing in again. No email/password authentication, QR scanning,
-match controls, computer vision, gameplay, or respawning is included.
+link before signing in again. No email/password authentication, computer vision,
+or camera gameplay is included.
+
+Starting a match applies the app's 10-second automatic respawn rule. The
+lobby shows the server-authoritative player state, counts down an elimination,
+and returns the player when the server reports the respawn. The server remains
+responsible for timing and can still reject shots while a player is respawning.
 
 JSON models follow the API's camelCase names, overriding the generic snake_case
 rule for this integration. An unlinked administrator may have a null `self` in

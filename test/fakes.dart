@@ -81,6 +81,10 @@ class FakeGameConnection implements GameConnection {
   String sessionId = 'session-1';
   List<Map<String, dynamic>> markers = [];
   List<Map<String, dynamic>> teams = [];
+  List<Map<String, dynamic>> players = [];
+  Map<String, dynamic>? self;
+  Map<String, dynamic> config = {};
+  String serverTime = '2026-11-25T10:00:00Z';
   final commands = <(String, List<Object>)>[];
   String phase = 'lobby';
   List<Map<String, dynamic>> scores = [];
@@ -122,10 +126,10 @@ class FakeGameConnection implements GameConnection {
             'status': phase,
             'score': {'teams': scores},
             'mappingVersion': version,
-            'config': <String, dynamic>{},
-            'players': <dynamic>[],
-            'self': null,
-            'serverTime': '2026-11-25T10:00:00Z',
+            'config': config,
+            'players': players,
+            'self': self,
+            'serverTime': serverTime,
           };
     }
     return {
@@ -145,6 +149,9 @@ class FakeGameConnection implements GameConnection {
       );
     }
     await pendingCommand?.future;
+    if (method == 'UpdateGameConfig') {
+      config = Map<String, dynamic>.from(arguments.single as Map);
+    }
     if (method == 'EndGame') phase = 'ended';
     if (method == 'StartGame') phase = 'running';
     if (method == 'RegisterPlayer') {
