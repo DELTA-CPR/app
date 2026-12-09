@@ -276,6 +276,18 @@ class LobbyScreen extends StatelessWidget {
           if (access.isAdmin && controller.snapshot?.status == 'lobby')
             PlayerRegistrationForm(controller: controller),
           if (access.isAdmin && controller.snapshot?.status == 'lobby') ...[
+            SwitchListTile(
+              title: const Text('Allow base-scan respawn'),
+              value: controller.baseScanEnabled,
+              onChanged: controller.canRegister
+                  ? controller.setBaseScanEnabled
+                  : null,
+            ),
+            if (controller.baseScanEnabled &&
+                controller.teamsWithoutBases.isNotEmpty)
+              Text(
+                'No base registered for: ${controller.teamsWithoutBases.join(', ')}. These teams can still respawn automatically after 10 seconds.',
+              ),
             HomeRegistrationForm(controller: controller),
             HomeRoster(controller: controller),
           ],

@@ -4,7 +4,7 @@ import 'package:app/src/session_api.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 
 /// Transport notifications consumed by the session controller.
-enum LobbyEvent { reconnecting, reconnected, closed, changed, kicked }
+enum LobbyEvent { reconnecting, reconnected, closed, changed, hit, kicked }
 
 /// Narrow transport boundary allowing tests without a live backend.
 abstract interface class GameConnection {
@@ -33,6 +33,7 @@ class SignalRGameConnection implements GameConnection {
   SignalRGameConnection({
     required BackendAddress address,
     required String token,
+    String? Function()? playerId,
   }) : _hub = HubConnectionBuilder()
            .withUrl(
              address.route('/hubs/game').toString(),
@@ -57,6 +58,14 @@ class SignalRGameConnection implements GameConnection {
     ]) {
       _hub.on(event, (_) => _emit(LobbyEvent.changed));
     }
+    _hub.on('PlayerHit', (args) {
+      final payload = args?.firstOrNull;
+      _emit(
+        payload is Map && playerId != null && payload['playerId'] == playerId()
+            ? LobbyEvent.hit
+            : LobbyEvent.changed,
+      );
+    });
     _hub.on('Kicked', (_) => _emit(LobbyEvent.kicked));
   }
 

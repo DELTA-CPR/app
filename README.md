@@ -102,3 +102,5 @@ credential cleanup, duplicate submission prevention, and large-text layouts.
 The merged camera detector is preserved separately. Run flutter run -t lib/detector_main.dart to launch it. See DETECTOR.md for its setup and tests.
 
 Home scans are confirmed by the server through `ConfirmSpawn`; the countdown remains visible, and shooting stays disabled until refreshed server state allows it. A scan that returns after automatic respawn is ignored. `respawnAt` is the automatic deadline, not a restriction on scanning.
+
+The lobby creator can toggle **Allow base-scan respawn** before starting. Automatic respawn remains 10 seconds either way. Missing bases produce a warning but do not prevent starting. The backend persists `allowBaseScanRespawn` (default true); apply the BaseScanToggle migration when upgrading.

@@ -36,6 +36,39 @@ void main() {
     await controller.linkDevice('1');
   }
 
+  test(
+    'host toggle persists, disables scans, and stays locked in match',
+    () async {
+      await controller.create();
+      expect(await controller.setBaseScanEnabled(false), isTrue);
+      expect(controller.baseScanEnabled, isFalse);
+      await controller.startMatch();
+      expect(connection.config['respawnSeconds'], 10);
+      expect(controller.baseScanEnabled, isFalse);
+      expect(await controller.setBaseScanEnabled(true), isFalse);
+    },
+  );
+
+  test('death event disables shooting before snapshot returns', () async {
+    await eliminated();
+    connection.self!['status'] = 'alive';
+    await controller.refresh();
+    connection.pendingSnapshot = Completer<Map<String, dynamic>>();
+    connection.notifications.add(LobbyEvent.hit);
+    expect(controller.isRespawning, isTrue);
+    expect(controller.canFireAt(controller.mapping!.markers.single), isFalse);
+    connection.pendingSnapshot!.complete({
+      'sessionId': 'session-1',
+      'status': 'running',
+      'mappingVersion': connection.version,
+      'config': {},
+      'players': [],
+      'self': connection.self,
+      'serverTime': connection.serverTime,
+    });
+    await Future<void>.delayed(Duration.zero);
+  });
+
   test('host registers and removes distinct team home markers', () async {
     connection.teams = [
       {'teamId': 'blue', 'name': 'Blue', 'color': '#0000ff'},

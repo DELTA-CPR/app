@@ -279,7 +279,36 @@ class SessionController extends ChangeNotifier {
   Future<bool> removeHome(String id) async =>
       canRegister && await _lobbyCommand('RemoveSpawnPoint', [id]);
 
+  List<String> get teamsWithoutBases {
+    final markers = mapping?.markers ?? [];
+    if (markers.any((m) => m.kind == MarkerKind.spawn && m.teamId == null))
+      return [];
+    final participating = markers
+        .where((m) => m.kind == MarkerKind.player)
+        .map((m) => m.teamId)
+        .toSet();
+    return (mapping?.teams ?? [])
+        .where(
+          (t) =>
+              participating.contains(t.teamId) &&
+              !markers.any(
+                (m) => m.kind == MarkerKind.spawn && m.teamId == t.teamId,
+              ),
+        )
+        .map((t) => t.name)
+        .toList();
+  }
+
+  bool get baseScanEnabled => snapshot?.config['allowBaseScanRespawn'] != false;
+
+  Future<bool> setBaseScanEnabled(bool enabled) async =>
+      canRegister &&
+      await _lobbyCommand('UpdateGameConfig', [
+        {...snapshot!.config, 'allowBaseScanRespawn': enabled},
+      ]);
+
   bool get canScanHome =>
+      baseScanEnabled &&
       !busy &&
       access?.player != null &&
       isRespawning &&
@@ -325,6 +354,8 @@ class SessionController extends ChangeNotifier {
         actionError = switch (result['reason']) {
           'NOT_A_SPAWN_MARKER' =>
             'This is not a registered home marker. Scan your home and retry.',
+          'SPAWN_CONFIRMATION_DISABLED' =>
+            'Base scanning is disabled for this match.',
           'WRONG_TEAM_SPAWN' =>
             'This home belongs to another team. Scan your own home.',
           'SESSION_NOT_ACTIVE' => 'The match has ended.',
@@ -508,6 +539,9 @@ class SessionController extends ChangeNotifier {
   void _onEvent(LobbyEvent event, int generation) {
     if (!_current(generation)) return;
     switch (event) {
+      case LobbyEvent.hit:
+        if (snapshot?.self != null) snapshot!.self!['status'] = 'respawning';
+        unawaited(_synchronize(generation));
       case LobbyEvent.reconnected:
       case LobbyEvent.changed:
         unawaited(_synchronize(generation));

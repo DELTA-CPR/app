@@ -32,8 +32,11 @@ class _TagAppState extends State<TagApp> {
         widget.controller ??
         SessionController(
           api: HttpSessionApi(address: address, client: http.Client()),
-          connectionFactory: (token) =>
-              SignalRGameConnection(address: address, token: token),
+          connectionFactory: (token) => SignalRGameConnection(
+            address: address,
+            token: token,
+            playerId: () => _controller.access?.player?.playerId,
+          ),
         );
     _router = GoRouter(
       refreshListenable: _controller,

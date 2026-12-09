@@ -51,11 +51,12 @@ class PlayerStatusCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   if (state.isRespawning) ...[
                     _RespawnCountdown(controller: controller),
-                    HomeScanAction(
-                      controller: controller,
-                      beforeScan: beforeScan,
-                      onScanFinished: onScanFinished,
-                    ),
+                    if (controller.baseScanEnabled)
+                      HomeScanAction(
+                        controller: controller,
+                        beforeScan: beforeScan,
+                        onScanFinished: onScanFinished,
+                      ),
                   ] else
                     Text(
                       state.status == 'protected'
