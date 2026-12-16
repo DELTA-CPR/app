@@ -7,6 +7,20 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('store builds require HTTPS for game and session endpoints', () {
+    const insecure = BackendAddress('http://game.example', allowHttp: false);
+    for (final path in ['/api/sessions', '/hubs/game']) {
+      expect(() => insecure.route(path), throwsA(isA<SessionFailure>()));
+      expect(
+        const BackendAddress(
+          'https://game.example',
+          allowHttp: false,
+        ).route(path).scheme,
+        'https',
+      );
+    }
+  });
+
   const address = BackendAddress('https://tag.example');
 
   test(

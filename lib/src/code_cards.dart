@@ -102,6 +102,7 @@ class ScanMarkerButton extends StatefulWidget {
 class _ScanMarkerButtonState extends State<ScanMarkerButton> {
   bool _busy = false;
   Future<void> _scan() async {
+    final onFinished = widget.onScanFinished;
     widget.onScanStarted?.call();
     setState(() => _busy = true);
     try {
@@ -137,7 +138,7 @@ class _ScanMarkerButtonState extends State<ScanMarkerButton> {
         );
       }
     } finally {
-      widget.onScanFinished?.call();
+      onFinished?.call();
       if (mounted) setState(() => _busy = false);
     }
   }

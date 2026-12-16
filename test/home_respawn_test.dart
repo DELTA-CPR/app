@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app/src/game_connection.dart';
+import 'package:app/src/models.dart';
 import 'package:app/src/session_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,6 +36,38 @@ void main() {
     await controller.join('TAG123');
     await controller.linkDevice('1');
   }
+
+  test('pickup configuration parses only valid marker and effect records', () {
+    expect(
+      readPickupMarkers([
+        null,
+        {'markerId': '45'},
+        {'markerId': 45, 'effectId': 'random'},
+      ]),
+      [(markerId: 45, effectId: 'random')],
+    );
+    expect(readEnabledPowerUps(['shield', false]), ['shield']);
+  });
+
+  test('powerup catalog handles missing, malformed and repeated entries', () {
+    expect(readHomePowerUps(null), isEmpty);
+    expect(
+      readHomePowerUps([
+        5,
+        {'id': 'missing-label'},
+        {'id': 'shield', 'label': 'Shield'},
+        {'id': 'shield', 'label': 'Updated shield'},
+      ]),
+      [(id: 'shield', label: 'Updated shield')],
+    );
+  });
+
+  test('starting a home-only match preserves the selected mode', () async {
+    await controller.create();
+    expect(await controller.setRequiresHome(true), isTrue);
+    expect(await controller.startMatch(), isTrue);
+    expect(connection.config['respawnMode'], 'qr');
+  });
 
   test(
     'host toggle persists, disables scans, and stays locked in match',

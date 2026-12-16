@@ -1,3 +1,5 @@
+import 'match_rules.dart';
+
 import 'dart:async';
 
 import 'package:uuid/uuid.dart';
@@ -31,7 +33,7 @@ class SessionController extends ChangeNotifier {
   bool _disposed = false;
   DateTime? _snapshotReceivedAt;
 
-  /// Respawn delay applied when the host starts a match.
+  /// Fallback for snapshots without an automatic delay.
   static const int respawnSeconds = 10;
 
   /// Current ephemeral session credential, or null before joining.
@@ -276,13 +278,75 @@ class SessionController extends ChangeNotifier {
     ]);
   }
 
+  Future<bool> setPowerUpEnabled(String id, bool enabled) async {
+    if (!canRegister) return false;
+    final ids = snapshot!.enabledPowerUps.toSet();
+    if (enabled) {
+      ids.add(id);
+    } else {
+      ids.remove(id);
+    }
+    return _lobbyCommand('SetEnabledPowerUps', [ids.toList()]);
+  }
+
+  Future<bool> registerPowerUp(int markerId, String effectId) async {
+    if (!canRegister) return false;
+    if (mapping?.markers.any((m) => m.markerId == markerId) == true ||
+        snapshot!.powerUpMarkers.any((m) => m.markerId == markerId)) {
+      actionError = 'That marker is already assigned. Scan another marker.';
+      _notify();
+      return false;
+    }
+    return _lobbyCommand('RegisterPowerUp', [markerId, effectId]);
+  }
+
+  Future<bool> removePowerUp(int markerId) async =>
+      canRegister && await _lobbyCommand('RemovePowerUp', [markerId]);
+
+  bool get canCollectPowerUp =>
+      !busy &&
+      access?.player != null &&
+      connectionStatus == LobbyConnectionStatus.connected &&
+      snapshot?.status == 'running' &&
+      selfState?.canShoot == true &&
+      snapshot!.enabledPowerUps.isNotEmpty;
+
+  Future<String?> collectPowerUp(int markerId) async {
+    if (!canCollectPowerUp) return null;
+    final generation = _generation;
+    busy = true;
+    actionError = null;
+    _notify();
+    try {
+      final result = await _connection!.invoke('CollectPowerUp', [markerId]);
+      if (!_current(generation)) return null;
+      await _synchronize(generation);
+      return _current(generation) && result['label'] is String
+          ? result['label'] as String
+          : null;
+    } catch (failure) {
+      if (_current(generation)) {
+        actionError = failure.toString().contains('POWER_UP_UNAVAILABLE')
+            ? 'This marker has no available power-up.'
+            : 'Could not collect the power-up. Check the match and retry.';
+      }
+      return null;
+    } finally {
+      if (_current(generation)) {
+        busy = false;
+        _notify();
+      }
+    }
+  }
+
   Future<bool> removeHome(String id) async =>
       canRegister && await _lobbyCommand('RemoveSpawnPoint', [id]);
 
   List<String> get teamsWithoutBases {
     final markers = mapping?.markers ?? [];
-    if (markers.any((m) => m.kind == MarkerKind.spawn && m.teamId == null))
+    if (markers.any((m) => m.kind == MarkerKind.spawn && m.teamId == null)) {
       return [];
+    }
     final participating = markers
         .where((m) => m.kind == MarkerKind.player)
         .map((m) => m.teamId)
@@ -301,10 +365,23 @@ class SessionController extends ChangeNotifier {
 
   bool get baseScanEnabled => snapshot?.config['allowBaseScanRespawn'] != false;
 
+  bool get requiresHome => snapshot?.config['respawnMode'] == 'qr';
+
+  Future<bool> setRequiresHome(bool required) async =>
+      canRegister &&
+      baseScanEnabled &&
+      await _lobbyCommand('UpdateGameConfig', [
+        {...snapshot!.config, 'respawnMode': required ? 'qr' : 'timer'},
+      ]);
+
   Future<bool> setBaseScanEnabled(bool enabled) async =>
       canRegister &&
       await _lobbyCommand('UpdateGameConfig', [
-        {...snapshot!.config, 'allowBaseScanRespawn': enabled},
+        {
+          ...snapshot!.config,
+          'allowBaseScanRespawn': enabled,
+          if (!enabled) 'respawnMode': 'timer',
+        },
       ]);
 
   bool get canScanHome =>
@@ -326,7 +403,11 @@ class SessionController extends ChangeNotifier {
         )
       : null;
 
-  Future<bool> confirmHome(int markerId, Object scan) async {
+  Future<bool> confirmHome(
+    int markerId,
+    Object scan, {
+    String? powerUpId,
+  }) async {
     if (scan != beginHomeScan()) return false;
     if (snapshot?.config['respawnMode'] != 'qr' &&
         respawnRemaining == Duration.zero) {
@@ -340,7 +421,12 @@ class SessionController extends ChangeNotifier {
     actionError = null;
     _notify();
     try {
-      final result = await connection.invoke('ConfirmSpawn', [markerId]);
+      final result = powerUpId == null
+          ? await connection.invoke('ConfirmSpawn', [markerId])
+          : await connection.invoke('ConfirmSpawnWithPowerUp', [
+              markerId,
+              powerUpId,
+            ]);
       if (!_current(generation)) return false;
       // Even a rejection can mean that the automatic timer won the race.
       await _synchronize(generation);
@@ -381,19 +467,36 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  /// Starts the lobby after applying the automatic respawn delay.
+  int get automaticDelay =>
+      RuleField.respawn.read(snapshot?.config ?? const {})!.toInt();
+
+  Future<bool> saveMatchSettings(Map<String, dynamic> changes) async {
+    if (!canRegister ||
+        !visibilityLabels.containsKey(changes['eliminationVisibility']) ||
+        changes['friendlyFire'] is! bool) {
+      return false;
+    }
+    final updated = {...snapshot!.config};
+    for (final field in RuleField.values) {
+      final value = changes[field.key];
+      if (!changes.containsKey(field.key) ||
+          field.validate(value?.toString()) != null) {
+        return false;
+      }
+      updated[field.key] = field.parse(value?.toString() ?? '');
+    }
+    updated['friendlyFire'] = changes['friendlyFire'];
+    updated['eliminationVisibility'] = changes['eliminationVisibility'];
+    return _lobbyCommand('UpdateGameConfig', [updated]);
+  }
+
   Future<bool> startMatch() async {
     if (!canRegister) return false;
-    final config = snapshot?.config;
-    final mode = config?['respawnMode'];
-    if (config != null &&
-        config.isNotEmpty &&
-        (config['respawnSeconds'] != respawnSeconds ||
-            (mode != null && mode != 'timer'))) {
-      final updated = Map<String, dynamic>.of(config)
-        ..['respawnSeconds'] = respawnSeconds;
-      if (mode != null) updated['respawnMode'] = 'timer';
-      if (!await _lobbyCommand('UpdateGameConfig', [updated])) return false;
+    if (requiresHome && (!baseScanEnabled || teamsWithoutBases.isNotEmpty)) {
+      actionError =
+          'Register a home for every participating team or a neutral home.';
+      _notify();
+      return false;
     }
     return _lobbyCommand('StartGame', []);
   }
@@ -422,9 +525,37 @@ class SessionController extends ChangeNotifier {
         mapping?.markers.contains(target) == true;
   }
 
-  Future<String?> fireAt(MarkerMapping target) async {
+  List<MarkerMapping> targetsInSight(List<int> orderedIds) {
+    final config = snapshot?.config ?? const <String, dynamic>{};
+    final markers = {
+      for (final marker in mapping?.markers ?? <MarkerMapping>[])
+        marker.markerId: marker,
+    };
+    return orderedIds
+        .toSet()
+        .map((id) => markers[id])
+        .whereType<MarkerMapping>()
+        .where(canFireAt)
+        .where(
+          (m) =>
+              config['friendlyFire'] == true ||
+              m.teamId != access?.player?.teamId,
+        )
+        .take(RuleField.targets.read(config)!.toInt())
+        .toList();
+  }
+
+  Future<String?> fireAt(MarkerMapping target) => fireAtTargets([target]);
+
+  Future<String?> fireAtTargets(List<MarkerMapping> targetsToHit) async {
     final connection = _connection;
-    if (connection == null || !canFireAt(target)) return null;
+    if (connection == null ||
+        targetsToHit.isEmpty ||
+        targetsToHit.length >
+            RuleField.targets.read(snapshot?.config ?? const {})! ||
+        !targetsToHit.every(canFireAt)) {
+      return null;
+    }
     final generation = _generation;
     final sessionId = access!.sessionId;
     busy = true;
@@ -440,10 +571,11 @@ class SessionController extends ChangeNotifier {
           'shotId': const Uuid().v4(),
           'timestamp': timestamp.toIso8601String(),
           'targets': [
-            {
-              'playerId': target.playerId,
-              'markerIds': [target.markerId],
-            },
+            for (final target in targetsToHit)
+              {
+                'playerId': target.playerId,
+                'markerIds': [target.markerId],
+              },
           ],
         },
       ]);

@@ -22,7 +22,10 @@ class PlayerStatusCard extends StatelessWidget {
     if (state == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final title = switch (state.status) {
-      'respawning' => 'Respawning automatically',
+      'respawning' =>
+        controller.requiresHome
+            ? 'Return to your home base'
+            : 'Respawning automatically',
       'protected' => 'Protected',
       _ => 'You are alive',
     };
@@ -50,7 +53,8 @@ class PlayerStatusCard extends StatelessWidget {
                   Text(title, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
                   if (state.isRespawning) ...[
-                    _RespawnCountdown(controller: controller),
+                    if (!controller.requiresHome)
+                      _RespawnCountdown(controller: controller),
                     if (controller.baseScanEnabled)
                       HomeScanAction(
                         controller: controller,
@@ -61,6 +65,8 @@ class PlayerStatusCard extends StatelessWidget {
                     Text(
                       state.status == 'protected'
                           ? 'You cannot be hit until protection ends.'
+                          : controller.requiresHome
+                          ? 'If you are hit, scan your home base to return.'
                           : 'Fire at enemy players. If you are hit, you will respawn automatically after $respawnDelay seconds.',
                     ),
                 ],
@@ -118,10 +124,27 @@ class HomeScanAction extends StatefulWidget {
 
 class _HomeScanActionState extends State<HomeScanAction> {
   Object? _scan;
+  String? _powerUpId;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      if (widget.controller.snapshot!.homePowerUps.isNotEmpty)
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final effect in widget.controller.snapshot!.homePowerUps)
+              ChoiceChip(
+                label: Text(effect.label),
+                selected: _powerUpId == effect.id,
+                onSelected: widget.controller.canScanHome
+                    ? (selected) => setState(
+                        () => _powerUpId = selected ? effect.id : null,
+                      )
+                    : null,
+              ),
+          ],
+        ),
       ScanMarkerButton(
         label: 'Scan home to respawn',
         beforeScan: widget.beforeScan,
@@ -130,7 +153,13 @@ class _HomeScanActionState extends State<HomeScanAction> {
         onRead: widget.controller.canScanHome
             ? (id) async {
                 final scan = _scan;
-                if (scan != null) await widget.controller.confirmHome(id, scan);
+                if (scan != null) {
+                  await widget.controller.confirmHome(
+                    id,
+                    scan,
+                    powerUpId: _powerUpId,
+                  );
+                }
               }
             : null,
       ),

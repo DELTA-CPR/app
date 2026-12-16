@@ -129,6 +129,33 @@ class PlayerState {
 DateTime? _readTimestamp(Object? value) =>
     value is String ? DateTime.tryParse(value)?.toUtc() : null;
 
+typedef HomePowerUp = ({String id, String label});
+
+List<HomePowerUp> readHomePowerUps(Object? value) {
+  final entries = <String, HomePowerUp>{};
+  if (value is List) {
+    for (final item in value) {
+      if (item case {'id': String id, 'label': String label}
+          when id.isNotEmpty && label.trim().isNotEmpty) {
+        entries[id] = (id: id, label: label);
+      }
+    }
+  }
+  return entries.values.toList();
+}
+
+typedef PickupMarker = ({int markerId, String effectId});
+
+List<PickupMarker> readPickupMarkers(Object? raw) => [
+  if (raw is List)
+    for (final item in raw)
+      if (item case {'markerId': int markerId, 'effectId': String effectId})
+        (markerId: markerId, effectId: effectId),
+];
+
+List<String> readEnabledPowerUps(Object? raw) =>
+    raw is List ? raw.whereType<String>().toList() : [];
+
 /// Current state returned by GetGameState; an unlinked admin has no self.
 @JsonSerializable(createToJson: false, checked: true)
 class GameSnapshot {
@@ -142,6 +169,10 @@ class GameSnapshot {
     required this.serverTime,
     this.self,
     this.standings = const [],
+    this.homePowerUps = const [],
+    this.powerUpCatalog = const [],
+    this.enabledPowerUps = const [],
+    this.powerUpMarkers = const [],
   });
 
   /// Parses a GetGameState response.
@@ -153,6 +184,18 @@ class GameSnapshot {
 
   @JsonKey(name: 'score', fromJson: readStandings)
   final List<TeamResult> standings;
+
+  @JsonKey(fromJson: readHomePowerUps)
+  final List<HomePowerUp> homePowerUps;
+
+  @JsonKey(fromJson: readHomePowerUps)
+  final List<HomePowerUp> powerUpCatalog;
+
+  @JsonKey(fromJson: readEnabledPowerUps)
+  final List<String> enabledPowerUps;
+
+  @JsonKey(fromJson: readPickupMarkers)
+  final List<PickupMarker> powerUpMarkers;
 
   /// Server phase: lobby, running, or ended.
   final String status;

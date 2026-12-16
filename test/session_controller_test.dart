@@ -37,6 +37,34 @@ void main() {
   });
 
   test(
+    'shot skips teammates and respects the configured target limit',
+    () async {
+      connection.config = {'friendlyFire': false, 'maxTargetsPerShot': 2};
+      connection.markers = [
+        for (int i = 1; i <= 4; i++)
+          {
+            'markerId': i,
+            'kind': 'player',
+            'playerId': 'target-$i',
+            'nickname': 'Player $i',
+            'teamId': i == 1 ? 'blue' : 'red',
+          },
+      ];
+      await controller.create();
+      await controller.startMatch();
+      connection.self = {'playerId': 'player-1', 'status': 'alive'};
+      await controller.linkDevice('12');
+      final targets = controller.targetsInSight([1, 3, 3, 4, 2]);
+      expect(targets.map((target) => target.markerId), [3, 4]);
+      expect(await controller.fireAtTargets(targets), 'Hit confirmed');
+      expect(
+        (connection.commands.last.$2.single as Map)['targets'],
+        hasLength(2),
+      );
+    },
+  );
+
+  test(
     'host starts match and linked player receives a confirmed virtual hit',
     () async {
       await controller.create();
@@ -340,7 +368,7 @@ void main() {
   });
 
   test(
-    'starting a match applies the ten second automatic respawn delay',
+    'starting a match preserves the configured automatic respawn delay',
     () async {
       connection.config = {
         'crosshairSize': 0.12,
@@ -355,13 +383,12 @@ void main() {
       };
       await controller.create();
       expect(await controller.startMatch(), isTrue);
-      final update = connection.commands.firstWhere(
-        (command) => command.$1 == 'UpdateGameConfig',
+      expect(
+        connection.commands.map((item) => item.$1),
+        isNot(contains('UpdateGameConfig')),
       );
-      expect((update.$2.single as Map)['respawnSeconds'], 10);
-      expect((update.$2.single as Map)['respawnMode'], 'timer');
       expect(connection.commands.last.$1, 'StartGame');
-      expect(connection.config['respawnSeconds'], 10);
+      expect(connection.config['respawnSeconds'], 300);
     },
   );
 

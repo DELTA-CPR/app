@@ -12,10 +12,10 @@ flutter pub get
 flutter run --dart-define=BACKEND_BASE_URL=https://your-backend-host:port
 ```
 
-There is no default server address. Without one, requests show a configuration
-error. Use an address reachable from the target device: localhost on a phone or
-emulator is not the development computer. Use a trusted HTTPS certificate;
-this app does not bypass certificate validation or enable cleartext traffic in release builds. The Android debug build also accepts HTTP on 127.0.0.1 for USB forwarding.
+Release builds default to the production API at `https://gameoftag.slavetraders.tech`. A release or profile override must use HTTPS. Debug builds require an explicit origin and support HTTP on Android loopback for USB forwarding. Use an address reachable from the target device and a trusted certificate for HTTPS.
+
+The welcome screen links to the [public privacy notice and game terms](https://gameoftag.slavetraders.tech/privacy.html).
+
 For web, the backend must allow the frontend origin through CORS.
 
 The sibling backend now implements session creation, joining, JWT credentials,
@@ -50,7 +50,7 @@ link before signing in again.
 
 Hosts can register named, team-assigned homes in the lobby and print or remove their ArUco markers. Home IDs must be distinct from player marker IDs. Eliminated players can use **Scan home to respawn** in the lobby or gameplay screen to return immediately at their own team's home (or a neutral spawn).
 
-Starting a match applies the app's 10-second automatic respawn rule. The
+Hosts can edit Match settings before starting. The automatic respawn delay defaults to 10 seconds. Leave match duration blank for an unlimited match. The
 lobby shows the server-authoritative player state, counts down an elimination,
 and returns the player when the server reports the respawn. The server remains
 responsible for timing and can still reject shots while a player is respawning.

@@ -83,7 +83,10 @@ class FakeGameConnection implements GameConnection {
   List<Map<String, dynamic>> teams = [];
   List<Map<String, dynamic>> players = [];
   Map<String, dynamic>? self;
-  Map<String, dynamic> config = {};
+  Map<String, dynamic> config = {'respawnSeconds': 10};
+  List<dynamic> homePowerUps = [];
+  List<dynamic> powerUpCatalog = [];
+  List<String> enabledPowerUps = [];
   String serverTime = '2026-11-25T10:00:00Z';
   final commands = <(String, List<Object>)>[];
   String phase = 'lobby';
@@ -114,7 +117,7 @@ class FakeGameConnection implements GameConnection {
     if (method == 'GetServerTime') {
       return {'serverTime': '2026-12-01T10:00:00Z'};
     }
-    if (method == 'ConfirmSpawn') {
+    if (method == 'ConfirmSpawn' || method == 'ConfirmSpawnWithPowerUp') {
       commands.add((method, arguments!));
       return pendingSpawn?.future ?? spawnResult;
     }
@@ -133,6 +136,9 @@ class FakeGameConnection implements GameConnection {
             'score': {'teams': scores},
             'mappingVersion': version,
             'config': config,
+            'homePowerUps': homePowerUps,
+            'powerUpCatalog': powerUpCatalog,
+            'enabledPowerUps': enabledPowerUps,
             'players': players,
             'self': self == null ? null : Map<String, dynamic>.of(self!),
             'serverTime': serverTime,

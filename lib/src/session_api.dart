@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:app/src/models.dart';
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 
 /// A safe, user-facing error without response bodies or credentials.
 class SessionFailure implements Exception {
@@ -16,7 +17,10 @@ class SessionFailure implements Exception {
 /// Resolves backend routes without silently targeting an arbitrary server.
 class BackendAddress {
   /// Accepts the origin provided through BACKEND_BASE_URL.
-  const BackendAddress(this.value);
+  const BackendAddress(this.value, {this.allowHttp = kDebugMode});
+
+  static const productionOrigin = 'https://gameoftag.slavetraders.tech';
+  final bool allowHttp;
 
   /// Unvalidated configuration; validated before each use.
   final String value;
@@ -25,7 +29,7 @@ class BackendAddress {
   Uri route(String path) {
     final uri = Uri.tryParse(value.trim());
     if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
+        (uri.scheme != 'https' && !(allowHttp && uri.scheme == 'http')) ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||

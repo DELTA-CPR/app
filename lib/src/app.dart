@@ -1,5 +1,7 @@
 import 'target_screen.dart';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 import 'package:app/src/game_connection.dart';
 import 'package:app/src/screens.dart';
 import 'package:app/src/session_api.dart';
@@ -27,7 +29,12 @@ class _TagAppState extends State<TagApp> {
   @override
   void initState() {
     super.initState();
-    const address = BackendAddress(String.fromEnvironment('BACKEND_BASE_URL'));
+    const address = BackendAddress(
+      String.fromEnvironment(
+        'BACKEND_BASE_URL',
+        defaultValue: kReleaseMode ? BackendAddress.productionOrigin : '',
+      ),
+    );
     _controller =
         widget.controller ??
         SessionController(

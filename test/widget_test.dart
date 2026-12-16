@@ -95,6 +95,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(TagApp(controller: controller));
+    expect(find.text('Ochrana soukromí a podmínky hry'), findsOneWidget);
     await tester.tap(find.text('Create lobby'));
     await tester.pumpAndSettle();
     expect(find.text('TAG123'), findsOneWidget);

@@ -58,6 +58,22 @@ GameSnapshot _$GameSnapshotFromJson(Map<String, dynamic> json) =>
           'score',
           (v) => v == null ? const [] : readStandings(v),
         ),
+        homePowerUps: $checkedConvert(
+          'homePowerUps',
+          (v) => v == null ? const [] : readHomePowerUps(v),
+        ),
+        powerUpCatalog: $checkedConvert(
+          'powerUpCatalog',
+          (v) => v == null ? const [] : readHomePowerUps(v),
+        ),
+        enabledPowerUps: $checkedConvert(
+          'enabledPowerUps',
+          (v) => v == null ? const [] : readEnabledPowerUps(v),
+        ),
+        powerUpMarkers: $checkedConvert(
+          'powerUpMarkers',
+          (v) => v == null ? const [] : readPickupMarkers(v),
+        ),
       );
       return val;
     }, fieldKeyMap: const {'standings': 'score'});

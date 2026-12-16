@@ -25,7 +25,9 @@ class SceneFrame {
     this.people,
     this.markers, {
     this.markerBoxes = const {},
+    this.imageSize = Size.zero,
   });
+  final Size imageSize;
   final Map<int, Rect> markerBoxes;
   final Uint8List jpeg;
   final List<Person> people;
@@ -159,7 +161,13 @@ class SceneDetector {
       }
       final (ok, jpeg) = cv.imencode('.jpg', bgr);
       if (!ok) throw StateError('Could not display camera frame.');
-      return SceneFrame(jpeg, people, markers, markerBoxes: markerBoxes);
+      return SceneFrame(
+        jpeg,
+        people,
+        markers,
+        markerBoxes: markerBoxes,
+        imageSize: Size(bgr.cols.toDouble(), bgr.rows.toDouble()),
+      );
     } finally {
       corners.dispose();
       ids.dispose();

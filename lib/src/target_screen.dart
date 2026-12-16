@@ -1,4 +1,7 @@
-import 'dart:ui' as ui;
+import 'dart:async';
+
+import 'aim.dart';
+import 'models.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +10,7 @@ import '../detection/camera_session.dart';
 import '../detection/detection_controller.dart';
 import '../detection/player_tracker.dart';
 import 'player_status.dart';
+import 'code_cards.dart';
 import 'session_controller.dart';
 
 class TargetScreen extends StatefulWidget {
@@ -22,6 +26,9 @@ class _TargetScreenState extends State<TargetScreen>
   final tracker = PlayerTracker();
   List<TrackedPlayer> players = [];
   DateTime? frameTime;
+  Completer<void>? nextFrame;
+  AimRules get rules =>
+      AimRules(widget.controller.snapshot?.config ?? const {});
   bool _homeScanning = false;
   bool _foreground = true;
 
@@ -53,6 +60,8 @@ class _TargetScreenState extends State<TargetScreen>
     } else {
       players = [];
     }
+    nextFrame?.complete();
+    nextFrame = null;
     if (mounted) setState(() {});
   }
 
@@ -71,33 +80,52 @@ class _TargetScreenState extends State<TargetScreen>
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(updatePlayerState);
     camera.removeListener(update);
+    nextFrame?.complete();
     camera.dispose();
     super.dispose();
   }
 
+  List<MarkerMapping> aimedTargets(AimRules aim) {
+    final frame = camera.frame;
+    final controller = widget.controller;
+    if (frame == null ||
+        frameTime == null ||
+        DateTime.now().difference(frameTime!) > aim.window) {
+      return [];
+    }
+    final ids = aim.candidates(players, frame.imageSize);
+    return controller.targetsInSight(ids);
+  }
+
   Future<void> fire() async {
-    final fresh =
-        frameTime != null &&
-        DateTime.now().difference(frameTime!) < const Duration(seconds: 1);
-    final hits = fresh
-        ? players.where((p) => p.box.contains(const ui.Offset(.5, .5))).toList()
-        : <TrackedPlayer>[];
-    if (hits.length != 1) {
+    if (nextFrame != null) return;
+    final aim = rules;
+    final clock = Stopwatch()..start();
+    var targets = aimedTargets(aim);
+    while (targets.isEmpty && clock.elapsed < aim.window) {
+      final pending = nextFrame = Completer<void>();
+      await pending.future.timeout(
+        aim.window - clock.elapsed,
+        onTimeout: () {},
+      );
+      if (!mounted) return;
+      nextFrame = null;
+      if (!_foreground ||
+          _homeScanning ||
+          camera.phase != DetectionPhase.live ||
+          widget.controller.isRespawning) {
+        return;
+      }
+      if (clock.elapsed > aim.window) break;
+      targets = aimedTargets(aim);
+    }
+    if (targets.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Žádný jednoznačný cíl v zaměřovači.')),
+        const SnackBar(content: Text('Žádný dostupný cíl v zaměřovači.')),
       );
       return;
     }
-    final marker = hits.single.markerId;
-    final target = widget.controller.mapping?.markers
-        .where((m) => m.markerId == marker)
-        .firstOrNull;
-    if (target == null || !widget.controller.canFireAt(target)) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Hráč není dostupný.')));
-      return;
-    }
-    final result = await widget.controller.fireAt(target);
+    final result = await widget.controller.fireAtTargets(targets);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -123,8 +151,47 @@ class _TargetScreenState extends State<TargetScreen>
                   tooltip: 'Zpět do lobby',
                 ),
                 const Text('Hra'),
+                if (widget.controller.selfState?.status == 'protected') ...[
+                  const SizedBox(width: 16),
+                  const Icon(Icons.shield_outlined),
+                  const SizedBox(width: 8),
+                  const Flexible(child: Text('Ochrana aktivní')),
+                ],
               ],
             ),
+            if (widget.controller.snapshot?.enabledPowerUps.isNotEmpty ==
+                    true &&
+                !widget.controller.isRespawning)
+              ScanMarkerButton(
+                label: 'Sebrat powerup',
+                beforeScan: () async {
+                  _homeScanning = true;
+                  await camera.stopAndWait();
+                },
+                onScanFinished: () {
+                  if (!mounted) return;
+                  _homeScanning = false;
+                  updatePlayerState();
+                },
+                onRead: widget.controller.canCollectPowerUp
+                    ? (marker) async {
+                        final label = await widget.controller.collectPowerUp(
+                          marker,
+                        );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              label == null
+                                  ? widget.controller.actionError ??
+                                        'Powerup není dostupný.'
+                                  : 'Získáváš: $label',
+                            ),
+                          ),
+                        );
+                      }
+                    : null,
+              ),
             if (widget.controller.isRespawning)
               Flexible(
                 child: SingleChildScrollView(
@@ -156,9 +223,23 @@ class _TargetScreenState extends State<TargetScreen>
                     Center(
                       child: Text(camera.errorMessage ?? 'Spouštím kameru…'),
                     ),
-                  const Center(
-                    child: Icon(Icons.gps_fixed, color: Colors.red, size: 64),
-                  ),
+                  if (camera.frame case final frame?)
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final image = applyBoxFit(
+                          BoxFit.contain,
+                          frame.imageSize,
+                          constraints.biggest,
+                        ).destination;
+                        return Center(
+                          child: Icon(
+                            Icons.gps_fixed,
+                            color: Colors.red,
+                            size: image.shortestSide * rules.fraction,
+                          ),
+                        );
+                      },
+                    ),
                 ],
               ),
             ),

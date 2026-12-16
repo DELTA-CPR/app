@@ -1,5 +1,11 @@
+import 'match_settings.dart';
 import 'player_status.dart';
 import 'home_roster.dart';
+import 'session_api.dart';
+
+import 'package:url_launcher/url_launcher.dart';
+
+import 'power_up_controls.dart';
 import 'code_cards.dart';
 import 'models.dart';
 
@@ -48,6 +54,35 @@ class WelcomeScreen extends StatelessWidget {
           icon: const Icon(Icons.print_outlined),
           label: const Text('Vytisknout sadu ArUco karet'),
           onPressed: () => printReusableCards(context),
+        ),
+        TextButton(
+          onPressed: () async {
+            final uri = Uri.parse(
+              '${BackendAddress.productionOrigin}/privacy.html',
+            );
+            try {
+              if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+                return;
+              }
+            } catch (_) {
+              // The browser may be unavailable on a managed device.
+            }
+            if (!context.mounted) return;
+            await showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Odkaz se nepodařilo otevřít'),
+                content: SelectableText(uri.toString()),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Zavřít'),
+                  ),
+                ],
+              ),
+            );
+          },
+          child: const Text('Ochrana soukromí a podmínky hry'),
         ),
         if (controller.busy) const _Progress(label: 'Creating your lobby…'),
         const SizedBox(height: 28),
@@ -121,6 +156,15 @@ class _JoinScreenState extends State<JoinScreen> {
           onPressed: widget.controller.busy ? null : _submit,
           child: const Text('Join lobby'),
         ),
+        if (Theme.of(context).platform == TargetPlatform.android)
+          const Padding(
+            padding: EdgeInsets.only(top: 16),
+            child: Text(
+              'Při skenování QR kódu použije aplikace kameru. Čtečka Google ML Kit '
+              'zpracuje obraz v telefonu a Googlu odesílá identifikátor instalace '
+              'a diagnostiku zařízení a použití čtečky. Kód můžeš zadat i ručně.',
+            ),
+          ),
         TextButton.icon(
           icon: const Icon(Icons.qr_code_scanner),
           label: const Text('Scan lobby QR'),
@@ -274,6 +318,8 @@ class LobbyScreen extends StatelessWidget {
               child: const Text('Start match'),
             ),
           if (access.isAdmin && controller.snapshot?.status == 'lobby')
+            MatchSettingsButton(controller: controller),
+          if (access.isAdmin && controller.snapshot?.status == 'lobby')
             PlayerRegistrationForm(controller: controller),
           if (access.isAdmin && controller.snapshot?.status == 'lobby') ...[
             SwitchListTile(
@@ -283,13 +329,22 @@ class LobbyScreen extends StatelessWidget {
                   ? controller.setBaseScanEnabled
                   : null,
             ),
+            if (controller.baseScanEnabled)
+              SwitchListTile(
+                title: const Text('Require home scan to respawn'),
+                value: controller.requiresHome,
+                onChanged: controller.canRegister
+                    ? controller.setRequiresHome
+                    : null,
+              ),
             if (controller.baseScanEnabled &&
                 controller.teamsWithoutBases.isNotEmpty)
               Text(
-                'No base registered for: ${controller.teamsWithoutBases.join(', ')}. These teams can still respawn automatically after 10 seconds.',
+                'No base registered for: ${controller.teamsWithoutBases.join(', ')}. ${controller.requiresHome ? 'Register a base before starting.' : 'These teams can still respawn automatically after ${controller.automaticDelay} seconds.'}',
               ),
             HomeRegistrationForm(controller: controller),
             HomeRoster(controller: controller),
+            PowerUpSetup(controller: controller),
           ],
           if (access.player == null && !access.isAdmin)
             PlayerSignInForm(controller: controller),

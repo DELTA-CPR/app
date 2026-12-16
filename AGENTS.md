@@ -45,7 +45,7 @@ flutter pub add <pkg>
 - **Pure `build()` Methods**: The `build()` method must be completely deterministic and free of side-effects. Never trigger API calls, initialize controllers, or register navigation actions directly in `build()`.
 
 ### 3. Layout, Rendering & Performance
-- **Unbounded Constraint Protection**: Avoid layout crashes (`RenderFlex overflowed`) by never placing unconstrained flex children (like raw `ListView` or `Expanded`) directly into vertical `Column` or horizontal `Row` without bounded sizing (`Expanded`, `Flexible`, or `SizedBox`).
+- **Layout constraints** — In a height-bounded `Column`, wrap a vertical `ListView` in `Expanded` when it should fill the remaining height. If the `Column` is itself inside a vertical scrollable, let its children size to their content and give any independently scrolling list a bounded height. Use `Expanded` only when the parent flex has a finite main-axis constraint. Apply the same rule horizontally to a `Row` and a horizontal list.
 - **List Performance**: Use `ListView.builder` or `CustomScrollView` with slivers for dynamic or potentially unbounded lists; never construct `ListView(children: ...)` with arbitrary data lengths.
 - **Rebuild Optimization**:
   - Maximize the use of `const` constructors on widgets and subtrees.
@@ -59,3 +59,10 @@ flutter pub add <pkg>
 ### 5. Testing Expectations
 - When modifying widgets, ensure existing widget tests (e.g. `test/widget_test.dart`) are updated and pass.
 - New business logic and data mappers must include corresponding unit tests in `test/`.
+
+### 6. Visual Design
+- Use the Material 3 theme for colors and typography. Pair each background with its matching foreground role, such as `surface` with `onSurface`. Define shared component styles in `ThemeData`.
+- Use `textTheme` title styles for section headings, body styles for content, and label styles for controls. Let essential text wrap when users increase the system text size.
+- Align headings, content, and actions to a common edge. Use 8 logical pixels between related elements and 16 between groups as starting points.
+- Give the main action on a screen the strongest visual emphasis. Use a filled button for that action and text or outlined buttons for secondary actions.
+- Pair status colors with a visible label or recognizable icon. Give icon-only actions a descriptive tooltip and a touch target of at least 48 × 48 logical pixels.
